@@ -1,57 +1,25 @@
 import {
-  decodeSessionToken,
   getBearerToken,
-  getShopFromSessionToken,
-  verifySessionToken,
+  verifyAdminSessionToken,
+  verifyBuyerExtensionToken,
 } from './shopify-auth.server.js';
 import { getOfflineShopData, isReauthorizationRequired } from './offline-token.server.js';
 
-export function getAuthenticatedFetchContext(request) {
-  const token = getBearerToken(request);
-  const verified = verifySessionToken(token);
-  const signature = token ? token.split('.')[2] : '';
-  if (!verified) {
-    return {
-      ok: false,
-      token,
-      signature,
-      response: {
-        result: {
-          message: 'Signature unmatched. Incorrect authentication bearer sent',
-        },
-      },
-      status: 400,
-    };
-  }
-
-  const shop = getShopFromSessionToken(token);
-  if (!shop) {
-    return {
-      ok: false,
-      token,
-      signature,
-      response: {
-        result: {
-          message: 'Authorization failed. Invalid shop in session token',
-        },
-      },
-      status: 400,
-    };
-  }
-
-  return {
-    ok: true,
-    token,
-    signature,
-    shop,
-    payload: decodeSessionToken(token),
-  };
+export function requireAdminShop(token) {
+  return loadAuthenticatedShop(verifyAdminSessionToken(token));
 }
 
-export async function requireAuthenticatedShop(request) {
-  const context = getAuthenticatedFetchContext(request);
-  if (!context.ok) {
-    return context;
+export function requireBuyerExtensionShop(request) {
+  return loadAuthenticatedShop(verifyBuyerExtensionToken(getBearerToken(request)));
+}
+
+async function loadAuthenticatedShop(context) {
+  if (!context) {
+    return {
+      ok: false,
+      status: 401,
+      response: { result: { message: 'Invalid or expired Shopify session token.' } },
+    };
   }
 
   let shopData;
@@ -67,6 +35,7 @@ export async function requireAuthenticatedShop(request) {
   }
 
   return {
+    ok: true,
     ...context,
     shopData,
   };

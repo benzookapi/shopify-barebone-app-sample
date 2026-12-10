@@ -1,15 +1,13 @@
-import jwt from 'jsonwebtoken';
-import { API_KEY, API_SECRET } from './env.server.js';
 import { htmlSecurityHeaders, json } from './http.server.js';
-import { requireAuthenticatedShop } from './session-token.server.js';
+import { requireAdminShop } from './session-token.server.js';
 import { callAdminGraphql } from './shopify-graphql.server.js';
 import { getOfflineShopData, isReauthorizationRequired } from './offline-token.server.js';
 import {
-  decodeAppJwt,
   getAdminFromShop,
   getBearerToken,
   normalizeShopDomain,
   verifyAppProxySignature,
+  verifyMockLoginToken,
   verifyWebhookHmac,
 } from './shopify-auth.server.js';
 
@@ -71,17 +69,10 @@ export async function mockLogin(request) {
   const querySessionToken = url.searchParams.get('sessiontoken');
   const sessionToken = querySessionToken || getBearerToken(request);
   if (sessionToken) {
-    try {
-      jwt.verify(sessionToken, API_SECRET, { algorithms: ['HS256'], audience: API_KEY });
-    } catch {
-      return new Response('Invalid or expired Shopify session token.', { status: 400, headers: responseHeaders });
-    }
-    const headers = new Headers(request.headers);
-    headers.set('Authorization', `Bearer ${sessionToken}`);
-    const context = await requireAuthenticatedShop(new Request(request.url, { headers }));
+    const context = await requireAdminShop(sessionToken);
     if (!context.ok) {
-      return new Response('Signature unmatched. Incorrect session token sent', {
-        status: 400,
+      return new Response(context.response.result.message, {
+        status: context.status,
         headers: responseHeaders,
       });
     }
@@ -94,16 +85,12 @@ export async function mockLogin(request) {
   }
 
   if (appToken) {
-    try {
-      shop = normalizeShopDomain(decodeAppJwt(appToken).shop);
-    } catch {
+    shop = verifyMockLoginToken(appToken);
+    if (!shop) {
       return new Response('Invalid or expired app token. Open the app from Shopify Admin again.', {
-        status: 400,
+        status: 401,
         headers: responseHeaders,
       });
-    }
-    if (!shop) {
-      return new Response('Invalid shop in app token.', { status: 400, headers: responseHeaders });
     }
 
     try {

@@ -5,7 +5,7 @@ import {
   verifyEmbeddedRequest,
 } from '../lib/http.server.js';
 import {
-  createAppJwt,
+  createMockLoginToken,
   isEmbedded,
 } from '../lib/shopify-auth.server.js';
 import { createOAuthAuthorizeUrl, hasValidInstallation } from '../lib/oauth.server.js';
@@ -34,7 +34,7 @@ export async function loader({ request }) {
   }
 
   if (!isEmbedded(params)) {
-    return redirect(`/mocklogin?my_token=${createAppJwt({ shop })}`);
+    return redirect(`/mocklogin?my_token=${createMockLoginToken(shop)}`);
   }
 
   return embeddedHtmlData(shop);

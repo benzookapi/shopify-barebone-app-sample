@@ -6,11 +6,12 @@ import {
 } from './http.server.js';
 import { createOAuthAuthorizeUrl, hasValidInstallation } from './oauth.server.js';
 import { getPublicOrigin } from './public-url.server.js';
-import { requireAuthenticatedShop } from './session-token.server.js';
+import { requireAdminShop } from './session-token.server.js';
+import { getBearerToken } from './shopify-auth.server.js';
 
 export async function embeddedPageLoader({ request, allowAuthenticatedFetch = false, handler = null }) {
   if (allowAuthenticatedFetch && request.headers.has('authorization')) {
-    const context = await requireAuthenticatedShop(request);
+    const context = await requireAdminShop(getBearerToken(request));
     if (!context.ok) return json(context.response, { status: context.status });
     if (handler) return handler(request, context);
     return json({
@@ -33,7 +34,7 @@ export async function embeddedPageLoader({ request, allowAuthenticatedFetch = fa
 }
 
 export async function authenticatedEndpoint(request, handler) {
-  const context = await requireAuthenticatedShop(request);
+  const context = await requireAdminShop(getBearerToken(request));
   if (!context.ok) return json(context.response, { status: context.status });
   return handler(context);
 }

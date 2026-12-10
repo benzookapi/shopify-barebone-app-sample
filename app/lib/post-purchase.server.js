@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { json } from './http.server.js';
-import { requireAuthenticatedShop } from './session-token.server.js';
-import { createAppJwt, decodeSessionToken } from './shopify-auth.server.js';
+import { requireBuyerExtensionShop } from './session-token.server.js';
+import { createAppJwt } from './shopify-auth.server.js';
 import { callAdminGraphql } from './shopify-graphql.server.js';
 
 export const postPurchaseCorsHeaders = {
@@ -21,7 +21,7 @@ function postPurchaseJson(data, init = {}) {
 }
 
 export async function handlePostPurchaseAction(request) {
-  const context = await requireAuthenticatedShop(request);
+  const context = await requireBuyerExtensionShop(request);
   if (!context.ok) {
     const message = context.response?.result?.message || 'Authorization failed';
     console.info('[postpurchase] authentication failed', JSON.stringify({ status: context.status, message }));
@@ -29,10 +29,9 @@ export async function handlePostPurchaseAction(request) {
   }
 
   const url = new URL(request.url);
-  const payload = decodeSessionToken(context.token);
-  const inputData = payload.input_data || null;
-  const shop = inputData != null ? inputData.shop.domain : payload.dest?.replace('https://', '');
-  const customerId = inputData != null ? `${inputData.initialPurchase.customerId}` : payload.sub || '';
+  const { shop, payload } = context;
+  const initialPurchase = payload.input_data?.initialPurchase;
+  const customerId = String((initialPurchase ? initialPurchase.customerId : payload.sub) ?? '');
 
   let responseData = {};
   const upsellProductIds = url.searchParams.get('upsell_product_ids');
@@ -85,12 +84,15 @@ export async function handlePostPurchaseAction(request) {
 
   const changes = url.searchParams.get('changes');
   if (changes) {
+    if (!initialPurchase) {
+      return postPurchaseJson({ Error: 'A post-purchase input token is required.' }, { status: 401 });
+    }
     responseData = {
       token: createAppJwt({
         iss: process.env.SHOPIFY_API_KEY || '',
         jti: uuidv4(),
         iat: Date.now(),
-        sub: inputData != null ? inputData.initialPurchase.referenceId : '',
+        sub: initialPurchase.referenceId,
         changes: JSON.parse(changes),
       }),
     };

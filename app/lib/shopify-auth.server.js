@@ -1,9 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import jwtDecodeModule from 'jwt-decode';
-import { API_SECRET } from './env.server.js';
+import { API_KEY, API_SECRET } from './env.server.js';
 
-const jwtDecode = jwtDecodeModule.default || jwtDecodeModule;
+const MOCK_LOGIN_AUDIENCE = 'mock-login';
 
 export function verifyShopifyHmac(params) {
   if (!API_SECRET) return false;
@@ -50,26 +49,54 @@ export function getAdminFromShop(shop) {
   return `admin.shopify.com/store/${getIdFromShop(shop)}`;
 }
 
-export function getShopFromSessionToken(token) {
-  const payload = jwtDecode(token);
-  return normalizeShopDomain(payload.dest || payload.input_data?.shop?.domain);
+export function verifyAdminSessionToken(token) {
+  const payload = verifySignedShopifyToken(token);
+  if (!API_KEY || payload?.aud !== API_KEY) return null;
+  if (!Number.isFinite(payload.exp) || !Number.isFinite(payload.nbf)) return null;
+
+  const shop = getAdminTokenShop(payload);
+  return shop ? { shop, payload } : null;
 }
 
-export function decodeSessionToken(token) {
-  return jwtDecode(token);
+function getAdminTokenShop({ dest, iss }) {
+  if (typeof dest !== 'string' || typeof iss !== 'string') return '';
+  const shop = normalizeShopDomain(dest);
+  if (!shop) return '';
+
+  // Match the canonical and legacy Admin/POS forms accepted by Shopify's SDK.
+  const origin = `https://${shop}`;
+  if (dest !== origin && dest !== `${origin}/`) return '';
+  if (iss !== `${origin}/admin` && iss !== `${shop}/admin`) return '';
+  return shop;
 }
 
-export function verifySessionToken(token) {
-  if (!token || !API_SECRET) return false;
-  const [header, payload, signature] = token.split('.');
-  if (!header || !payload || !signature) return false;
-  const digest = createHmac('sha256', API_SECRET)
-    .update(`${header}.${payload}`)
-    .digest('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/g, '');
-  return safeEqual(digest, signature);
+export function verifyBuyerExtensionToken(token) {
+  const payload = verifySignedShopifyToken(token);
+  if (!payload || getAdminTokenShop(payload)) return null;
+
+  // Post-purchase input tokens identify the shop in their signed input_data.
+  if (payload.input_data) {
+    const domain = payload.input_data.shop?.domain;
+    const shop = typeof domain === 'string' ? normalizeShopDomain(domain) : '';
+    const referenceId = payload.input_data.initialPurchase?.referenceId;
+    if (!shop || shop !== domain || typeof referenceId !== 'string' || referenceId === '') return null;
+    return { shop, payload };
+  }
+
+  if (!API_KEY || payload.aud !== API_KEY || !Number.isFinite(payload.exp)) return null;
+  if (typeof payload.dest !== 'string') return null;
+  const shop = normalizeShopDomain(payload.dest);
+  return shop ? { shop, payload } : null;
+}
+
+function verifySignedShopifyToken(token) {
+  if (!token || !API_SECRET) return null;
+  try {
+    const payload = jwt.verify(token, API_SECRET, { algorithms: ['HS256'] });
+    return typeof payload === 'object' && !Array.isArray(payload) ? payload : null;
+  } catch {
+    return null;
+  }
 }
 
 export function getBearerToken(request) {
@@ -81,8 +108,15 @@ export function createAppJwt(payload) {
   return jwt.sign(payload, API_SECRET, { algorithm: 'HS256', expiresIn: '60s' });
 }
 
-export function decodeAppJwt(token) {
-  return jwt.verify(token, API_SECRET);
+export function createMockLoginToken(shop) {
+  return createAppJwt({ shop, aud: MOCK_LOGIN_AUDIENCE, iss: API_KEY });
+}
+
+export function verifyMockLoginToken(token) {
+  const payload = verifySignedShopifyToken(token);
+  if (!API_KEY || payload?.iss !== API_KEY || payload.aud !== MOCK_LOGIN_AUDIENCE) return '';
+  if (!Number.isFinite(payload.exp) || typeof payload.shop !== 'string') return '';
+  return normalizeShopDomain(payload.shop);
 }
 
 export function contentSecurityPolicy(shop, embedded) {
