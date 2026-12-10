@@ -67,7 +67,7 @@ Only merchant setup uses Direct API access. Buyer-facing operations need the app
 
 - Payment and checkout restrictions can prevent the offer from appearing; see the official limitations below.
 - Skip missing product metafields and avoid rendering an empty offer page.
-- Verify the Bearer input token before trusting shop, purchase, or customer identity. Keep changeset signing on the server.
+- Verify the Bearer token before trusting shop or customer identity. Signing a changeset requires a post-purchase input token with the signed purchase reference.
 - Handle `OPTIONS` preflight and actual-response CORS headers consistently.
 - Call `done()` on both acceptance and rejection paths.
 - Merchant setup requires embedded Direct API access and Admin scopes.

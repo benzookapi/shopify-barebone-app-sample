@@ -250,7 +250,7 @@ sequenceDiagram
     Browser->>Bridge: Request idToken()
     Bridge-->>Browser: Short-lived session token
     Browser->>Endpoint: Request with Authorization: Bearer token
-    Endpoint->>Endpoint: Verify JWT signature, audience, destination, and time
+    Endpoint->>Endpoint: Verify JWT signature, audience, lifetime, and Admin issuer and destination
     Endpoint->>Store: Read the shop's offline token pair and expiry
     rect rgba(255, 210, 50, 0.30)
         opt Access token has 5 minutes or less left
@@ -264,7 +264,7 @@ sequenceDiagram
     Endpoint-->>Browser: JSON response
 ```
 
-The HMAC verifies the page entry, and the session JWT authenticates the browser's request to the app. The server reuses a fresh offline access token without locking. See [on-demand refresh](#on-demand-refresh-with-a-per-shop-lock-this-sample) and [how the per-shop lock works](#how-the-per-shop-token-lock-works).
+The HMAC verifies the page entry, and the Admin-issued session JWT authenticates the browser's requests to the app. The server reuses a fresh offline access token without locking. See [session token validation](01-sessiontoken.md) and [on-demand refresh](#on-demand-refresh-with-a-per-shop-lock-this-sample).
 
 ## Direct Admin API Request
 

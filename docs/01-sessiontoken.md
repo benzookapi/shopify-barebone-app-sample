@@ -20,7 +20,7 @@ sequenceDiagram
     Page->>Bridge: idToken()
     Bridge-->>Page: Short-lived signed JWT
     Page->>Endpoint: GET with Authorization: Bearer JWT
-    Endpoint->>Endpoint: Verify signature and JWT claims
+    Endpoint->>Endpoint: Verify signature, audience, lifetime, and Admin issuer and destination
     Endpoint->>Store: Load installation by destination shop
     Store-->>Endpoint: Stored Admin OAuth token
     opt Demonstration or server-side API work
@@ -32,9 +32,9 @@ sequenceDiagram
 
 ## How It Works
 
-`authenticatedFetch()` gets a fresh token from [`shopify.idToken()`](https://shopify.dev/docs/api/app-bridge-library/apis/id-token) and sends it as a Bearer token. The server verifies it before loading the shop's installation and [refreshing offline credentials](00-ARCHITECTURE.md#offline-token-refresh-before-api-use).
+`authenticatedFetch()` gets a fresh token from [`shopify.idToken()`](https://shopify.dev/docs/api/app-home/latest/apis/authentication-and-data/id-token-api) and sends it as a Bearer token. The server checks the HS256 signature, app audience, expiry (`exp`), and activation time (`nbf`). It requires the HTTPS shop origin in `dest` and that same shop's `/admin` issuer in `iss`, including the legacy forms supported by Shopify's SDK. The server loads the installation and [refreshes offline credentials](00-ARCHITECTURE.md#offline-token-refresh-before-api-use) only after verification.
 
-The `/mocklogin` demo accepts a Shopify session token or the [non-embedded connector's app JWT](00-ARCHITECTURE.md#non-embedded-service-connector).
+The `/mocklogin` demo applies the same issuer checks to App Home and POS session tokens. It also accepts the [non-embedded connector's app JWT](00-ARCHITECTURE.md#non-embedded-service-connector), which has its own audience. Checkout and customer account tokens are used for the [buyer-facing extension endpoint](09-postpurchase.md).
 
 > **Test stores only:** `/mocklogin` and POS printouts expose the stored Admin token after authentication. Remove that display in production; do not share the page, URL, or printout.
 
@@ -42,7 +42,7 @@ The `/mocklogin` demo accepts a Shopify session token or the [non-embedded conne
 
 - Session tokens authenticate app-server requests; they cannot call Admin GraphQL.
 - Get a fresh session token before each request.
-- Verify JWT signature, audience, destination, and time claims. Derive the shop from the verified token.
+- Derive the shop from the verified token. [Admin ID token claim checks](https://shopify.dev/docs/apps/build/authentication-authorization/id-tokens#id-token-claims)
 - Reauthorize when the app client changes or offline refresh is no longer possible.
 - URL tokens can leak through browser history and logs; avoid reusable credentials in URLs.
 

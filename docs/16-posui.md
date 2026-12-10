@@ -60,7 +60,7 @@ sequenceDiagram
         Modal->>Print: print(path)
     end
     Print->>App: GET printable document
-    App->>App: Verify session token and resolve shop
+    App->>App: Verify the Admin-issued POS token and resolve the shop
     App-->>Print: Printable HTML
     alt Connected hardware printer
         Print->>Printer: Send document directly
