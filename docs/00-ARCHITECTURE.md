@@ -61,7 +61,7 @@ The OAuth callback saves the initial token pair on the server. Later access toke
 Each installation stores a **token pair**. The server sends the **access token** to the Admin API and uses the **refresh token** to obtain a new pair from Shopify OAuth. A valid refresh token can renew an expired access token. [Shopify's token refresh guide](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens#token-refresh)
 
 - After a timeout or other temporary failure, retry only the token refresh with the stored refresh token. Replaying an Admin API mutation can duplicate a write. [Refresh failure guidance](https://shopify.dev/docs/apps/build/authentication-authorization/implement-token-exchange?lang=node#send-the-refresh-request)
-- If the installation has no usable credentials or Shopify rejects the refresh token as invalid, reopen the sample app to reauthorize. [Four token types compared](#four-token-types-compared)
+- If the installation has no usable credentials or Shopify rejects the refresh token as invalid, reopen the sample app to reauthorize. [Token types compared](#token-types-compared)
 
 #### On-demand refresh with a per-shop lock (this sample)
 
@@ -142,13 +142,13 @@ Each successful refresh issues a new pair without a sign-in. The access token cu
 After installation and scope approval, a custom app can export orders to the merchant's backend system (such as an ERP or another core business system) and process incoming inventory webhooks without a signed-in user.
 
 - **Partner-owned app, client-owned store (custom distribution).** Obtain an expiring offline token at installation and refresh it on the server. [Standalone or API-only app authentication](https://shopify.dev/docs/apps/build/authentication-authorization/authenticate-standalone-apps?lang=node) · [Non-embedded Service Connector](#non-embedded-service-connector)
-- **App and store in the merchant's Shopify organization.** The server can also use its client ID and secret to request a fresh token after months of inactivity, without a stored refresh token or a merchant session. [Client credentials grant](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant?lang=node) · [Compare with the application-only access token below](#four-token-types-compared)
+- **App and store in the merchant's Shopify organization.** The server can also use its client ID and secret to request a fresh token after months of inactivity, without a stored refresh token or a merchant session. [Client credentials grant](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant?lang=node) · [Compare with the application-only access token below](#token-types-compared)
 
 **Is an expiring offline token enough for background GraphQL Admin API calls?**
 
 Yes. With the same approved scopes, an expiring offline token can make the same calls as a token issued through the client credentials grant, whether the app uses its client secret or a signed JWT (application-only access). [Shopify app authentication](https://shopify.dev/docs/apps/build/authentication-authorization#how-it-works)
 
-If an inventory webhook arrives after months of inactivity and the refresh token has expired or been lost, the merchant must reconnect to resume offline refresh. For an eligible store where the app is still installed, client credentials let the server obtain a fresh token without a merchant session. [Shopify's token recovery guidance](https://shopify.dev/docs/apps/build/authentication-authorization/implement-token-exchange?lang=node#send-the-refresh-request) · [Eligibility by credential](#four-token-types-compared)
+If an inventory webhook arrives after months of inactivity and the refresh token has expired or been lost, the merchant must reconnect to resume offline refresh. For an eligible store where the app is still installed, client credentials let the server obtain a fresh token without a merchant session. [Shopify's token recovery guidance](https://shopify.dev/docs/apps/build/authentication-authorization/implement-token-exchange?lang=node#send-the-refresh-request) · [Eligibility by credential](#token-types-compared)
 
 **Should we refresh offline tokens hourly, daily, or when work arrives?**
 
@@ -162,13 +162,23 @@ Yes, if only one operation per app and shop can acquire or refresh tokens at a t
 
 Save the event to a queue before acknowledging delivery. One active job per app and shop is a simple way to smooth bursts while other shops run in parallel. Even serial calls can exhaust the GraphQL query-cost budget. Use `extensions.cost.throttleStatus` to pace requests and back off when throttled. [Queueing webhook deliveries](https://shopify.dev/docs/apps/build/webhooks/verify-deliveries#queue-webhooks-to-handle-traffic-bursts) · [GraphQL Admin API rate limits](https://shopify.dev/docs/apps/build/apis/graphql-admin/rate-limits#graphql-response)
 
-<a name="related-credentials-application-only-and-cli-automation-tokens"></a>
+### Online Access Tokens
 
-### Four Token Types Compared
+This sample's server uses expiring offline access tokens, which support scheduled jobs and webhooks without a signed-in user. An online access token acts on behalf of a signed-in staff member. Its effective scopes (`associated_user_scope`) are limited by both the app's approved scopes and the staff member's permissions. It expires at logout from Shopify Admin or after 24 hours, whichever comes first. [Access token types and permissions](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens#access-token-types)
+
+For example, Shopify AI Toolkit can access store data through Shopify CLI using the online token obtained by `shopify store auth`. [Shopify AI Toolkit](https://shopify.dev/docs/api/ai-toolkit) · [Shopify CLI store auth](https://shopify.dev/docs/api/shopify-cli/store/store-auth)
+
+Online tokens have no `refresh_token`. To get a replacement, an embedded app exchanges a fresh App Bridge ID token, and a standalone app repeats the authorization code flow with `grant_options[]=per-user`. If you store both types, key online tokens by shop and staff member, and offline tokens by shop. [Token exchange](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens#token-exchange-grant) · [Standalone app authentication](https://shopify.dev/docs/apps/build/authentication-authorization/authenticate-standalone-apps?lang=node)
+
+<a name="related-credentials-application-only-and-cli-automation-tokens"></a>
+<a name="four-token-types-compared"></a>
+
+### Token Types Compared
 
 | Credential | How it works | Use and limits | Example use case |
 | --- | --- | --- | --- |
-| [Expiring offline access token](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens#token-refresh) | Store and refresh the pair issued after merchant authorization. The merchant reconnects if the refresh token expires or is lost. | Admin API calls with the app's approved scopes, including on client stores. Use an [online token](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens#online-access-tokens) for staff-specific permissions. | Merchant-triggered app operations, scheduled batches, and webhook jobs. |
+| [Expiring offline access token](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens#token-refresh) | Store and refresh the pair issued after merchant authorization. The merchant reconnects if the refresh token expires or is lost. | Admin API calls with the app's approved scopes, including on client stores. | Merchant-triggered app operations, scheduled batches, and webhook jobs. |
+| [Online access token](#online-access-tokens) | Obtain a token for the current user through token exchange or the authorization code flow. | App scopes limited by the user's permissions. Expires at logout or after 24 hours. | Staff actions in Shopify Admin or store operations through the AI Toolkit. |
 | [Client credentials with a client secret](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant?lang=node) | Request a token on demand with `grant_type=client_credentials`, the client ID, and the client secret. No refresh token. | Installed stores in the app's own organization only (24 hours). | Resume unattended jobs on the merchant's own stores without a usable refresh token. |
 | [Application-only access token](https://shopify.dev/docs/apps/build/authentication-authorization/application-only-access-tokens) | Same grant, using a JWT signed with the app's private key (`client_assertion`). Request a fresh token on demand without a refresh token. | **Public distribution** covers any installed store (up to 1 hour). **Custom apps** cover only stores in their own organization (24 hours). | Resume a public app's jobs on client stores without a refresh token or merchant sign-in. |
 | [App CLI automation / service account token](https://shopify.dev/docs/apps/build/cli-for-apps/service-accounts) | CI/CD deployment, release, and permitted dev store management | **Cannot read or write store data through the Admin API.** | Deploy an app from CI/CD with `shopify app deploy`. |
@@ -269,6 +279,8 @@ The HMAC verifies the page entry, and the Admin-issued session JWT authenticates
 ## Direct Admin API Request
 
 Admin Link queries and merchant-triggered Function, Web Pixel, and post-purchase setup use [`shopify:admin`](https://shopify.dev/docs/api/app-home/apis/authentication-and-data/resource-fetching-api) through App Bridge. Enable Direct API access and the required scopes in the deployed app TOML.
+
+This sample sets `[access.admin].direct_api_mode` to `offline`. Shopify defaults to `online`, which limits `shopify:admin` requests to the signed-in staff member's permissions within the app's approved scopes. [Direct API access configuration](https://shopify.dev/docs/apps/build/cli-for-apps/app-configuration#admin)
 
 ```mermaid
 sequenceDiagram
