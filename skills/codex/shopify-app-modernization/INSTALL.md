@@ -60,6 +60,8 @@ Invoke it explicitly with `$shopify-app-modernization`.
 
 ### Maintenance
 
+The [CI/CD guide](../../../docs/17-maintenance.md) includes a scheduled Codex workflow and golden master tests for the sample app.
+
 Audit versions without editing files or creating a branch.
 
 ```text

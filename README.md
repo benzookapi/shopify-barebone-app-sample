@@ -150,7 +150,9 @@ The `shopify-app-modernization` skill supports two workflows in Codex and Claude
 | Codex | [Guide](./skills/codex/shopify-app-modernization/INSTALL.md) | [Instructions](./skills/codex/shopify-app-modernization/SKILL.md) |
 | Claude Code | [Guide](./skills/claude-code/shopify-app-modernization/INSTALL.md) | [Instructions](./skills/claude-code/shopify-app-modernization/SKILL.md) |
 
-When explicitly invoked, implementation uses a dedicated migration branch; audit/planning do not create one.
+Explicit implementation requests use a dedicated migration branch. Audits and plans leave the current branch unchanged.
+
+See [Daily maintenance and golden master tests](./docs/17-maintenance.md) for the CI/CD diagram, JSON record and replay examples, and optional GitHub Actions workflows.
 
 # Security
 

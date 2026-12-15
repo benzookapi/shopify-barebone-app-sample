@@ -57,6 +57,8 @@ Invoke `/shopify-app-modernization` directly or ask Claude Code to use the skill
 
 ### Maintenance
 
+The [CI/CD guide](../../../docs/17-maintenance.md) shows how to reuse the JSON tests with any agent. Its scheduled workflow uses Codex.
+
 Audit versions without editing files or creating a branch.
 
 ```text
