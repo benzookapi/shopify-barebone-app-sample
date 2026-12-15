@@ -1,0 +1,36 @@
+# Optional required PR check. Install after merging the approved reference files.
+name: Shopify regression
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Extract the approved runner and data from the PR base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir "$RUNNER_TEMP/approved"
+          git archive "$BASE" skills/maintenance | tar -x -C "$RUNNER_TEMP/approved"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v6
+      - name: Test the proposed merge against the approved reference
+        run: |
+          if git ls-files --error-unmatch pnpm-lock.yaml >/dev/null 2>&1; then
+            pnpm install --frozen-lockfile --ignore-scripts
+          else
+            pnpm install --no-frozen-lockfile --ignore-scripts
+          fi
+          reference="$RUNNER_TEMP/approved/skills/maintenance"
+          bash "$reference/verify.sh" "$reference"

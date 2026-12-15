@@ -1,0 +1,36 @@
+{
+  "id": "admin-link-product-details",
+  "fixture": {
+    "productId": "10001",
+    "title": "Test snowboard"
+  },
+  "steps": [
+    {
+      "action": "openProduct"
+    },
+    {
+      "action": "openMenu",
+      "label": "More actions"
+    },
+    {
+      "action": "filter",
+      "placeholder": "Search actions",
+      "value": "admin link"
+    },
+    {
+      "action": "select",
+      "label": "Admin Link - Product Details"
+    },
+    {
+      "action": "checkDetails"
+    },
+    {
+      "action": "return",
+      "label": "Go back"
+    }
+  ],
+  "expected": {
+    "appPath": "/adminlink",
+    "graphqlErrors": []
+  }
+}

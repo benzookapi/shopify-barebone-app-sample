@@ -1,0 +1,91 @@
+{
+  "source": "d9b5736662256a6c454fa0d48bf4add43690ebde",
+  "scenarios": [
+    {
+      "id": "two-items",
+      "input": {
+        "name": "product_added_to_cart",
+        "clientId": "demo",
+        "context": {
+          "document": {
+            "location": {
+              "href": "https://example.com/products/demo",
+              "pathname": "/products/demo"
+            }
+          }
+        },
+        "data": {
+          "cartLine": {
+            "merchandise": {
+              "price": {
+                "amount": 12.5,
+                "currencyCode": "USD"
+              },
+              "product": {
+                "id": "gid://shopify/Product/1",
+                "title": "Demo board",
+                "vendor": "Example"
+              }
+            },
+            "quantity": 2,
+            "cost": {
+              "totalAmount": {
+                "amount": 25,
+                "currencyCode": "USD"
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "client_id": "demo",
+        "events": [
+          {
+            "name": "add_to_cart",
+            "params": {
+              "currency": "USD",
+              "value": 25,
+              "items": [
+                {
+                  "item_name": "Demo board",
+                  "item_id": "gid://shopify/Product/1",
+                  "price": 12.5,
+                  "item_brand": "Example",
+                  "item_variant": "Demo board",
+                  "item_list_name": "https://example.com/products/demo",
+                  "item_list_id": "/products/demo",
+                  "index": 1,
+                  "quantity": 2
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-cart-line",
+      "input": {
+        "name": "product_added_to_cart",
+        "clientId": "demo",
+        "context": {
+          "document": {
+            "location": {
+              "href": "https://example.com/products/demo",
+              "pathname": "/products/demo"
+            }
+          }
+        },
+        "data": {}
+      },
+      "expected": null
+    },
+    {
+      "id": "unhandled-event",
+      "input": {
+        "name": "custom_event"
+      },
+      "expected": null
+    }
+  ]
+}

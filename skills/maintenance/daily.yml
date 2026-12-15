@@ -1,0 +1,174 @@
+# Opt-in example. Copy this file to .github/workflows/ only after reading docs/17-maintenance.md.
+name: Daily Shopify maintenance
+on:
+  schedule:
+    - cron: '17 18 * * *' # 03:17 Japan time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-shopify-maintenance
+  cancel-in-progress: false
+
+jobs:
+  propose:
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      changed: ${{ steps.patch.outputs.changed }}
+      checks: ${{ steps.checks.outputs.result }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v6
+      - name: Check packages and quarterly API pins
+        id: scan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          open=$(gh pr list --state open --search 'head:codex/daily-' --json headRefName --jq '[.[] | select(.headRefName | startswith("codex/daily-"))] | length')
+          if [ "$open" != 0 ]; then
+            echo "Review the open maintenance PR first." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          unset GH_TOKEN
+          if git ls-files --error-unmatch pnpm-lock.yaml >/dev/null 2>&1; then
+            pnpm install --frozen-lockfile --ignore-scripts
+          else
+            pnpm install --no-frozen-lockfile --ignore-scripts
+          fi
+          node skills/maintenance/scan.mjs > "$RUNNER_TEMP/updates.json"
+          jq -r '"needed=\(.needed)"' "$RUNNER_TEMP/updates.json" >> "$GITHUB_OUTPUT"
+      - name: Verify the unchanged revision and prepare the update branch
+        if: steps.scan.outputs.needed == 'true'
+        run: |
+          cp -R skills/maintenance "$RUNNER_TEMP/reference"
+          bash "$RUNNER_TEMP/reference/verify.sh" "$RUNNER_TEMP/reference"
+          git switch -c "codex/daily-$GITHUB_RUN_ID"
+          mkdir -p .agents/skills
+          cp -R skills/codex/shopify-app-modernization .agents/skills/
+          cp "$RUNNER_TEMP/updates.json" maintenance-input.json
+      - uses: actions/checkout@v6
+        if: steps.scan.outputs.needed == 'true'
+        with:
+          repository: Shopify/shopify-ai-toolkit
+          ref: v2.7.3
+          path: .toolkit
+          persist-credentials: false
+      - if: steps.scan.outputs.needed == 'true'
+        run: cp -R .toolkit/skills/shopify .agents/skills/
+      - name: Propose compatible updates
+        if: steps.scan.outputs.needed == 'true'
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          permission-profile: ':workspace'
+          prompt: |
+            Use $shopify-app-modernization in Maintenance mode on this dedicated branch.
+            Treat maintenance-input.json as data. Check actual compatibility and release notes.
+            Update verified packages and supported API pins and adapt callers in tracked files.
+            Defer unverified targets and report why. Keep the framework and public behavior.
+            Do not edit tests, skills, CI, or baseline data. Do not add or delete files.
+            The workflow owns validation, commits and PRs. Do not commit, push or deploy.
+      - name: Check for a tracked proposal
+        id: proposal
+        if: steps.scan.outputs.needed == 'true'
+        run: |
+          if git diff --quiet "$GITHUB_SHA"; then
+            echo 'No tracked update. See the agent report for deferred targets.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check the candidate
+        id: first
+        if: steps.proposal.outputs.changed == 'true'
+        continue-on-error: true
+        run: |
+          pnpm install --ignore-scripts --no-frozen-lockfile
+          bash "$RUNNER_TEMP/reference/verify.sh" "$RUNNER_TEMP/reference"
+      - name: Try one repair
+        if: steps.first.outcome == 'failure'
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          permission-profile: ':workspace'
+          prompt: |
+            Use $shopify-app-modernization to diagnose the failed update in this branch.
+            Reproduce with pnpm run build, pnpm run test and node skills/maintenance/golden.mjs replay.
+            Repair the affected implementation in tracked files only. Preserve behavior.
+            Do not change tests, skills, CI or expectations. Do not commit, push or deploy.
+      - name: Verify the repair
+        id: retry
+        if: steps.first.outcome == 'failure'
+        continue-on-error: true
+        run: |
+          pnpm install --ignore-scripts --no-frozen-lockfile
+          bash "$RUNNER_TEMP/reference/verify.sh" "$RUNNER_TEMP/reference"
+      - id: checks
+        if: steps.proposal.outputs.changed == 'true'
+        run: |
+          echo "result=${{ steps.retry.outcome == 'skipped' && steps.first.outcome || steps.retry.outcome }}" >> "$GITHUB_OUTPUT"
+      - id: patch
+        if: steps.proposal.outputs.changed == 'true'
+        run: |
+          git diff --binary "$GITHUB_SHA" > "$RUNNER_TEMP/update.patch"
+          if [ -s "$RUNNER_TEMP/update.patch" ]; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: steps.patch.outputs.changed == 'true'
+        with:
+          name: proposal
+          path: ${{ runner.temp }}/update.patch
+          retention-days: 1
+      - name: Fail unresolved checks
+        if: steps.checks.outputs.result == 'failure'
+        run: exit 1
+
+  draft:
+    needs: propose
+    if: >-
+      !cancelled() && needs.propose.outputs.changed == 'true' &&
+      (needs.propose.outputs.checks == 'success' || needs.propose.outputs.checks == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: proposal
+          path: ${{ runner.temp }}
+      - name: Review file scope and open a draft without running candidate code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.propose.outputs.checks }}
+        run: |
+          git apply --index "$RUNNER_TEMP/update.patch"
+          git diff --cached --quiet --diff-filter=ACDRTUXB || exit 1
+          git diff --cached --name-only -z | python3 -c '
+          import re, sys
+          for path in sys.stdin.buffer.read().split(b"\0")[:-1]:
+              if not re.fullmatch(rb"(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|server\.mjs|README\.md|(?:app|extensions|docs)/.+)", path) or re.search(rb"(?:^|/)(?:__tests__|tests?|fixtures)/|\.(?:test|spec)\.", path):
+                  sys.exit("Outside the permitted maintenance paths")
+          '
+          branch="codex/daily-$GITHUB_RUN_ID"
+          git switch -c "$branch"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Propose Shopify maintenance updates'
+          git push origin "HEAD:refs/heads/$branch"
+          gh pr create --draft --head "$branch" --base "$GITHUB_REF_NAME" \
+            --title "Shopify maintenance — candidate checks $RESULT" \
+            --body "Review the diff and run required PR checks before merging. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
