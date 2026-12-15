@@ -185,7 +185,9 @@ Online tokens have no `refresh_token`. To get a replacement, an embedded app exc
 
 ## Non-embedded Service Connector
 
-With `embedded = false`, App Home opens outside the Admin iframe without App Bridge. The app issues a short-lived JWT for the handoff to `/mocklogin`. Both the installation check and `/mocklogin` obtain the shop's Admin access token through the [same refresh flow as the embedded app](#offline-token-refresh-before-api-use).
+App Home opens outside the Admin iframe without App Bridge. The [entry route](../app/routes/auth.jsx) verifies the shop and checks the installation. It then passes the shop to [`/mocklogin`](../app/lib/public-endpoints.server.js) in a [60-second JWT signed with the app secret](../app/lib/shopify-auth.server.js). Both routes use the [offline token refresh flow](#offline-token-refresh-before-api-use) for Admin API access.
+
+**The demo ends at the mock login page.** The JWT identifies the shop. The **Login** button only reloads the page without the token. It does not authenticate a user, save an account link, or start a service session.
 
 ```mermaid
 sequenceDiagram
@@ -224,20 +226,27 @@ sequenceDiagram
     Service-->>Merchant: Render demo login page with app JWT and stored access token
 ```
 
-The [entry route](../app/routes/auth.jsx) and [mock login handler](../app/lib/public-endpoints.server.js) simulate an external service. The app JWT is neither a Shopify session token nor an Admin API token. Use the verified shop to establish the service's own session; avoid retaining handoff tokens in URLs or logs.
+### Run the Demo
 
-**Test stores only:** This demo exposes the stored Admin token after authenticating the app JWT or Shopify session token, including on POS printouts. Remove the display in production and do not share pages, URLs, or printouts.
+1. Set the top-level `embedded = false` in the test app's TOML. Leave `[pos]` unchanged.
+2. In the [product](../extensions/my-admin-link-product-details/shopify.extension.toml) and [order](../extensions/my-admin-link-order-details/shopify.extension.toml) Admin Links, replace each `app://` URL with the test app's HTTPS home URL.
+3. Apply the [app configuration](https://shopify.dev/docs/apps/build/cli-for-apps/app-configuration) with `shopify app dev` for a development store or `shopify app deploy` for the hosted test app. Open the app from Shopify Admin and authorize it if prompted.
 
-For non-embedded mode, change Admin Link `app://` destinations to absolute HTTPS URLs. The embedded alternative uses the Session Token page's **Connect to your service with the session token** button. See the [connector demo](../../../wiki#for-external-service-connection).
+**Test stores only.** Hide the address bar, JWT, and Admin access token in recordings. Remove token displays from pages and POS printouts in production. Keep tokens out of logs.
+
+For the [embedded demo](../../../wiki#for-external-service-connection), use **Connect to your service with the session token** on the Session Token page.
 
 ### Linking a Shopify Shop to an External Service User
 
-1. Hand off a signed, short-lived, single-purpose token containing the verified shop. Validate signature, expiry, issuer/audience, and one-time use in the external service.
-2. After external login, persist the user-to-shop association. Support multiple shops where needed and resolve later visits from that association.
-3. Offer reconnect/disconnect controls and remove or disable links on uninstall.
-4. Keep account linking in installation/onboarding. Follow Shopify's [sign-up guidance](https://shopify.dev/docs/apps/build/integrating-with-shopify#enable-seamless-sign-up-based-on-shopify-credentials) and [installation requirements](https://shopify.dev/docs/apps/launch/shopify-app-store/app-store-requirements#2-installation-and-setup).
+For a real service, add these steps after [Shopify OAuth](https://shopify.dev/docs/apps/build/authentication-authorization/authenticate-standalone-apps).
 
-A non-embedded service connector may qualify for App Store distribution, but not [Built for Shopify](https://shopify.dev/docs/apps/launch/built-for-shopify/requirements) while its primary Admin experience remains non-embedded.
+1. Verify the shop handoff. If using a JWT, validate its signature, expiry, issuer, and audience, and enforce one-time use.
+2. Authenticate the external user or use their existing session. Confirm the link and store the user ID and verified shop together. On later visits, use that association while the installation is active.
+3. Let users disconnect and reconnect. Disable or remove the link on uninstall.
+
+[App Store installation requirements](https://shopify.dev/docs/apps/launch/shopify-app-store/app-store-requirements#provide-seamless-and-secure-installation) require installation to start on Shopify, immediate OAuth on install and reinstall, and a redirect to the app UI. Do not ask merchants to type a shop domain during setup. These rules do not limit account linking to the first install.
+
+A fully standalone UI does not meet [Built for Shopify's embedding requirements](https://shopify.dev/docs/apps/launch/built-for-shopify/requirements#embedded-apps). Even when complex workflows run externally, keep connection settings in Shopify Admin and follow the [sign-up guidance](https://shopify.dev/docs/apps/build/integrating-with-shopify#enable-seamless-sign-up-based-on-shopify-credentials).
 
 ## Normal Embedded Page and Server-backed API Request
 
