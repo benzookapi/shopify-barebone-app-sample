@@ -34,9 +34,15 @@ sequenceDiagram
 
 `authenticatedFetch()` gets a fresh token from [`shopify.idToken()`](https://shopify.dev/docs/api/app-home/latest/apis/authentication-and-data/id-token-api) and sends it as a Bearer token. The server checks the HS256 signature, app audience, expiry (`exp`), and activation time (`nbf`). It requires the HTTPS shop origin in `dest` and that same shop's `/admin` issuer in `iss`, including the legacy forms supported by Shopify's SDK. The server loads the installation and [refreshes offline credentials](00-ARCHITECTURE.md#offline-token-refresh-before-api-use) only after verification.
 
-The `/mocklogin` demo applies the same issuer checks to App Home and POS session tokens. It also accepts the [non-embedded connector's app JWT](00-ARCHITECTURE.md#non-embedded-service-connector), which has its own audience. Checkout and customer account tokens are used for the [buyer-facing extension endpoint](09-postpurchase.md).
+Checkout and customer account tokens are used for the [buyer-facing extension endpoint](09-postpurchase.md).
 
-> **Test stores only:** `/mocklogin` and POS printouts expose the stored Admin token after authentication. Remove that display in production; do not share the page, URL, or printout.
+## Embedded Service Connector
+
+With `embedded = true`, open **Session Token** in Shopify Admin and select **Connect to your service with the session token**. The button gets a fresh App Bridge session token and opens `/mocklogin` in a new tab. The server verifies the token and displays the connected shop. The demo ends before external login or account linking.
+
+`/mocklogin` also validates POS session tokens. The [non-embedded connector](00-ARCHITECTURE.md#non-embedded-service-connector) opens the same page automatically with an app-issued JWT.
+
+> **Test stores only.** The demo passes the session token in the URL and displays the Admin access token on the page and POS printouts. Keep these private and remove token displays in production.
 
 ## Common Pitfalls
 

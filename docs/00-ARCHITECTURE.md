@@ -234,7 +234,7 @@ sequenceDiagram
 
 **Test stores only.** Hide the address bar, JWT, and Admin access token in recordings. Remove token displays from pages and POS printouts in production. Keep tokens out of logs.
 
-For the [embedded demo](../../../wiki#for-external-service-connection), use **Connect to your service with the session token** on the Session Token page.
+[Watch the non-embedded demo](../../../wiki#non-embedded-service-connector) · [Connect from an embedded app](01-sessiontoken.md#embedded-service-connector)
 
 ### Linking a Shopify Shop to an External Service User
 
