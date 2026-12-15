@@ -2,7 +2,7 @@
 
 Use the [modernization skill](../README.md#shopify-app-modernization) to update dependencies while keeping the current architecture. A **golden master** is a reviewed record of how a known-good version behaves for specific inputs. A deterministic test compares the proposed version with that record. The agent can suggest fixes. The test runner decides whether the observed results match.
 
-[Local example](#try-the-web-pixel-example) · [Admin Link](#adapt-the-pattern-to-admin-link) · [Themes](#adapt-the-pattern-to-a-standalone-theme) · [CI/CD diagram](#cicd-workflow) · [GitHub Actions setup](#enable-in-a-fork)
+[Local example](#try-the-web-pixel-example) · [Admin Link](#adapt-the-pattern-to-admin-link) · [Themes](#adapt-the-pattern-to-a-standalone-theme) · [What still needs a developer](#what-the-sample-does-not-automate) · [AI in CI/CD](#where-the-ai-model-runs) · [GitHub Actions setup](#enable-in-a-fork)
 
 ## Try the Web Pixel example
 
@@ -70,29 +70,63 @@ shopify theme check --path ./theme
 
 For layout changes, add a [Playwright screenshot assertion](https://playwright.dev/docs/test-snapshots) after the functional checks. For example, compare the product form with `await expect(page.locator("form[action$='/cart/add']").first()).toHaveScreenshot("product-form.png")`. Review image updates separately from dependency changes.
 
-## CI/CD workflow
+## What the sample does not automate
+
+**A developer still decides what to test and writes the code that exercises it.** The Web Pixel example starts with three hand-picked inputs in [web-pixel.json](../skills/maintenance/web-pixel.json). The [runner](../skills/maintenance/golden.mjs) already knows to call `buildGa4Payload`. Running `record` recomputes outputs for those inputs. It cannot discover a checkout flow or generate a browser test for a new theme.
+
+The solid path shows the work needed for a new project today. The dashed path is a **proposed extension** that would let AI draft scenarios and test code. Neither workflow in this repository implements that path.
 
 ```mermaid
 flowchart TD
-    A[Daily package and API scan] --> B{Candidates?}
-    B -->|No| C[Stop before AI]
-    B -->|Yes| D{Base passes?}
-    D -->|No| E[Report existing failure]
-    D -->|Yes| F[Branch and run Maintenance]
-    F -->|No changes| G[Report deferrals]
-    F -->|Patch| H[Build, test and replay JSON]
-    H -->|First failure| I[One AI repair]
-    I --> H
-    H -->|Still failing| J[Flag draft PR for fixes]
-    H -->|Pass| K[Open draft PR]
-    J --> L[Review and run PR checks]
-    K --> L
-    L -->|Fixes needed| J
-    L -->|Approved and green| M[Manual or automatic merge]
-    M --> N[Existing deployment pipeline]
+    project[Existing app or theme] -->|Today| choose[Developer selects critical behavior]
+    choose --> write[Developer writes inputs and test code]
+    project -.->|Proposed only| inspect[AI inspects the project]
+    inspect -.-> draft[AI drafts scenarios and test code]
+    draft -.-> review[Developer reviews coverage and code]
+    write --> run[Run cases on a trusted revision]
+    review -.-> run
+    run --> capture[Save observed outputs in a new JSON file]
+    capture --> decide{Developer approves the behavior?}
+    decide -->|No| reject[Investigate before accepting]
+    decide -->|Yes| baseline[(Approved JSON for replay)]
+
+    classDef proposed fill:#FFF3D6,stroke:#986200,color:#543400,stroke-width:2px,stroke-dasharray:5 4
+    class inspect,draft proposed
 ```
 
-The [daily workflow](../skills/maintenance/daily.yml) proposes changes. The [PR workflow](../skills/maintenance/replay.yml) independently checks the proposed merge. Both examples are inactive under `skills/maintenance/`. Merge policy and deployment remain under the repository owner's control.
+For example, a test that adds **one** item would miss a mapper that always reports `1`. The `two-items` case exposes that bug. Recording a broken mapper could also save `1` as the expected value. Review the result against the business rule before approving it.
+
+## CI/CD workflow
+
+### Where the AI model runs
+
+The [daily workflow](../skills/maintenance/daily.yml) has two steps that can invoke `openai/codex-action`, shown in green. **Propose compatible updates** asks Codex to update dependencies and adapt the code. **Try one repair** asks Codex to diagnose and fix a failed candidate once. The [modernization skill](../skills/codex/shopify-app-modernization/SKILL.md) supplies the procedure and the Shopify AI Toolkit provides Shopify guidance and validators.
+
+```mermaid
+flowchart TD
+    scan[scan.mjs checks packages and API pins] -->|No candidates| stop[Stop before AI]
+    scan -->|Candidates| base{Base checks pass?}
+    base -->|No| fail[Report existing failure]
+    base -->|Yes| update[Codex AI proposes code updates]
+    update -->|No changes| skip[Report deferrals]
+    update -->|Patch| check[verify.sh builds, tests and replays JSON]
+    check -->|First failure| repair[Codex AI attempts one repair]
+    repair --> retry[verify.sh repeats the same checks]
+    check -->|Pass| pr[GitHub CLI opens a draft PR]
+    retry -->|Still failing| red[Fail the run and flag the draft PR]
+    retry -->|Pass| pr
+    red -->|After fixes| gate[Review and run independent PR checks]
+    pr --> gate
+    gate -->|Approved and green| merge[Manual or automatic merge]
+    merge --> deploy[Existing deployment pipeline]
+
+    classDef ai fill:#C1F5CD,stroke:#08754D,color:#063D2D,stroke-width:2px
+    class update,repair ai
+```
+
+**Neither `record` nor `replay` calls an AI model.** During replay, Node.js compares the entire actual output with the approved JSON using `assert.deepStrictEqual`. In the Web Pixel demo, an actual quantity of `1` against an expected `2` fails the test and returns exit code `1`. A repair must make the implementation pass the same comparison.
+
+The [PR workflow](../skills/maintenance/replay.yml) independently checks the proposed merge using the base commit's runner and JSON. Both workflow examples are inactive under `skills/maintenance/`. The repository owner controls merging and deployment.
 
 ### Enable in a fork
 
