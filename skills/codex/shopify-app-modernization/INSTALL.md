@@ -1,6 +1,6 @@
 # Install and Use the Codex Skill
 
-This directory contains the Codex edition of `shopify-app-modernization`. It audits and modernizes legacy Shopify applications while preserving server, authentication, extension, and integration behavior.
+This directory contains the Codex edition of `shopify-app-modernization`. Use Maintenance for recurring app and theme updates, or Modernization for architecture and framework migrations. Both preserve existing behavior.
 
 ## Prerequisites
 
@@ -58,6 +58,28 @@ The response should include `shopify-app-modernization`.
 
 Invoke it explicitly with `$shopify-app-modernization`.
 
+### Maintenance
+
+Audit versions without editing files or creating a branch.
+
+```text
+Use $shopify-app-modernization to audit this Shopify app and its extensions for dependency and API updates. Compare installed, latest stable and compatible target versions. Report breaking changes and blockers.
+```
+
+Implement a full refresh while keeping the architecture.
+
+```text
+Use $shopify-app-modernization to update this app and all workspaces to compatible stable Shopify APIs and dependencies, including third-party libraries and devDependencies. Adapt the code, run regression checks and report before and after versions.
+```
+
+Limit updates to a standalone theme.
+
+```text
+Use $shopify-app-modernization to update only the standalone theme in theme/. Check its build tools, bundled libraries and CDN references. Preserve merchant customizations, run Theme Check and report any preview checks still needed.
+```
+
+### Modernization
+
 Audit without editing:
 
 ```text
@@ -94,10 +116,10 @@ The dedicated-branch rule applies only when the user explicitly invokes this ski
 
 ## Shopify AI Toolkit Integration
 
-The skill coordinates Shopify AI Toolkit rather than replacing it. For example, Admin UI extension migration to API version `2025-10` should use Shopify's `polaris admin extensions` skill, followed by component validation and real Admin testing.
+For Shopify changes the skill selects the matching topic in the Toolkit’s `shopify` skill. For third-party changes it uses upstream release notes and migration guides.
 
 - [Shopify AI Toolkit](https://shopify.dev/docs/apps/build/ai-toolkit)
-- [Admin UI extension upgrade to 2025-10](https://shopify.dev/docs/apps/build/admin/upgrading-to-2025-10)
+- [Toolkit topics and validation](./references/shopify-toolkit-routing.md)
 
 ## Remove the Installation
 

@@ -1,6 +1,22 @@
 # Modernization Regression Checklist
 
-Apply only the sections affected by the migration, but never skip authentication and routing checks after a server-framework change.
+Select checks for each affected project. Include authentication and routing after a server framework change. For a standalone theme, focus on dependencies, storefront behavior and documentation.
+
+## Dependency Updates
+
+- [ ] The installed versions match the selected targets across affected workspaces. The project's normal install can reproduce the resolution where lockfiles are tracked.
+- [ ] Runtime and peer requirements hold in development, CI and production builds. Local links, patches and overrides still work.
+- [ ] Updated library calls and changed error paths have regression coverage. Compare build, type, lint and test results with the baseline.
+- [ ] Explicitly report deferred or unverified versions, unresolved incompatibilities and skipped checks.
+
+## Regression Replay
+
+For scheduled maintenance, keep the approved baseline and the candidate separate. Use the same runtime, fixtures and runner for both. A failed baseline or missing required check blocks automatic acceptance.
+
+- When asked to record behavior, use synthetic inputs and a known-good revision. Save reviewed JSON scenarios with a stable case ID, setup, inputs or named UI actions, expected observable results and expected side effects. Include error paths. Exclude credentials, customer data and raw browser sessions.
+- Replay through the project's test runner or a browser test with named actions. Stub external writes. Normalize only explicitly volatile fields. Compare IDs by relationship when generated, and preserve meaningful order, amounts and counts.
+- Run the same approved scenarios against the candidate. Report expected and actual values per failure. Keep baseline changes in a separate review. Never regenerate expectations from the candidate to clear a failure.
+- In CI, return a failing check for regressions and report skipped cases separately. Leave scheduling, PR creation, merge and deployment to the authorized workflow.
 
 ## Installation and OAuth
 
@@ -83,11 +99,17 @@ Apply only the sections affected by the migration, but never skip authentication
 - [ ] Positive, negative, missing-config, and malformed-config fixtures pass.
 - [ ] Configuration UI behavior matches Function behavior.
 
-## Theme and Web Pixel
+## Themes and Theme App Extensions
 
 - [ ] Theme validation and Theme Check pass.
 - [ ] App blocks and embeds render with default and empty settings.
 - [ ] Assets and locale/schema references resolve.
+- [ ] Existing merchant settings, section and block IDs and locale keys survive the update.
+- [ ] Updated scripts and styles load once and still work after a section reload in the theme editor.
+- [ ] Affected product, variant and cart interactions match the baseline on mobile and desktop in an authorized preview.
+
+## Web Pixel
+
 - [ ] Web pixel privacy settings are explicit.
 - [ ] Nullable analytics payload fields do not crash serialization.
 - [ ] Network delivery is observable without logging sensitive customer data.

@@ -2,34 +2,31 @@
 
 ## Purpose
 
-Use Shopify AI Toolkit and Shopify MCP as the current source of truth for platform-specific generation and validation. Use the modernization skill to coordinate these tools across a repository and preserve behavior.
+Use the [Shopify AI Toolkit](https://github.com/Shopify/shopify-ai-toolkit/blob/main/skills/shopify/SKILL.md) `shopify` skill and its topic guides for Shopify-specific changes. Use the documentation and validators available in the installed version. For third-party dependencies, check the package registry, upstream release notes and migration guides.
 
 ## Routing Table
 
-| Repository surface | Preferred Shopify capability | Required follow-up |
+| Repository surface | Toolkit topic | Required follow-up |
 |---|---|---|
-| App Home and embedded admin UI | Polaris App Home skill | Validate Polaris web components and test App Bridge navigation |
-| Admin UI extension | Polaris Admin Extensions skill | Validate against the extension target and API version |
-| Checkout UI extension | Polaris Checkout Extensions skill | Validate target components and test checkout capabilities |
-| Customer Account UI extension | Polaris Customer Account Extensions skill | Validate target components and test real order/profile data |
-| POS UI extension | POS UI skill | Validate target APIs and test supported POS devices |
-| Shopify Function | Shopify Functions skill | Validate input GraphQL against the exact Function API schema and run Function tests |
-| Theme app extension | Liquid skill and theme validator | Run Theme Check and test app blocks/embeds in a theme |
-| Admin API | Admin GraphQL skill | Validate every generated GraphQL operation |
-| Storefront API | Storefront GraphQL skill | Validate operations and test the selected access mode |
-| Customer Account API | Customer Account API skill | Validate OAuth/OIDC flow and token type |
-| App and extension configuration | Shopify CLI skill | Validate TOML, supported targets, and build/deploy configuration |
-| App Store readiness | App Store Review skill | Run only after implementation and security checks |
+| Embedded App Home (iframe) | `polaris-app-home` | Validate Polaris web components and test App Bridge navigation |
+| Admin UI extension or Shopify-hosted App Home | `polaris-admin-extensions` | Validate against the extension target and API version |
+| Checkout UI extension | `polaris-checkout-extensions` | Validate target components and test checkout capabilities |
+| Customer Account UI extension | `polaris-customer-account-extensions` | Validate target components and test order/profile data |
+| POS UI extension | `pos-ui` | Validate target APIs and test supported POS devices |
+| Shopify Function | `functions` | Validate input GraphQL against the exact Function API schema and run Function tests |
+| Standalone theme | `liquid` | Validate changed files in the theme root, run [Theme Check](https://shopify.dev/docs/api/shopify-cli/theme/theme-check) and verify affected templates |
+| Theme app extension | `liquid` | Validate in app block context and test blocks/embeds in a theme |
+| Admin API | `admin` | Validate every generated GraphQL operation |
+| Storefront API | `storefront-graphql` | Validate operations and test the selected access mode |
+| Customer Account API | `customer` | Validate OAuth/OIDC flow and token type |
+| App and extension configuration | `use-shopify-cli` | Validate TOML, supported targets and build configuration |
+| App Store readiness | `app-store-review` | Run only for an app submission review |
 
-If a surface is not covered by a specialized skill, use Shopify documentation search before relying on memory.
+If no topic fits, search the official documentation for the affected surface.
 
 ## Official Admin UI Extension Migration
 
-Shopify's `2025-10` upgrade guide directs developers to ask their coding agent:
-
-> Use the shopify polaris admin extensions skill to migrate the `extensions/$extensionFolder` extension to version 2025-10.
-
-Use that official workflow for the bulk conversion from legacy Admin UI extension React components to Preact and Polaris web components. Then review:
+For an Admin UI extension moving to `2025-10`, use `polaris-admin-extensions` with the [official migration guide](https://shopify.dev/docs/apps/build/admin/upgrading-to-2025-10) and the actual extension directory. Check the following after conversion to Preact and Polaris web components.
 
 - `shopify.extension.toml` API version and target.
 - Package dependencies.
@@ -41,13 +38,11 @@ Use that official workflow for the bulk conversion from legacy Admin UI extensio
 
 Do not copy the `2025-10` target blindly. Detect the current extension version, identify the requested target, and consult current Shopify documentation.
 
-Official guide: https://shopify.dev/docs/apps/build/admin/upgrading-to-2025-10
-
 ## Tool Invocation Rules
 
-1. Load or invoke the API-specific Shopify skill before generating code for that surface.
+1. Load the relevant Shopify topic before generating code for that surface.
 2. Keep the same Shopify MCP conversation context across related documentation and validation calls when the client requires it.
-3. Detect the API version from configuration; do not silently switch to `unstable` or `latest`.
+3. Detect the configured version and validate against the selected target for each surface. Update in-scope version pins consistently across clients, configuration and schemas. Avoid silently switching to `unstable` or `latest` aliases.
 4. Validate generated component code immediately with the component validator.
 5. Validate GraphQL against the exact Admin, Storefront, Customer, or Function schema.
 6. Validate all changed theme files with the theme validator.

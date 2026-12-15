@@ -140,7 +140,10 @@ All demos are available at [Wiki](../../wiki).
 
 The main app and post-purchase extension use React; Checkout, Customer Account, and POS extensions use Preact with Polaris web components. See the [Checkout](https://shopify.dev/docs/apps/build/checkout/migrate-to-web-components), [Customer Account](https://shopify.dev/docs/apps/build/customer-accounts/migrate-to-web-components), and [POS](https://shopify.dev/docs/apps/build/pos/upgrading-to-2025-10) upgrade guides, or this sample's [migration diff](https://github.com/shopify-apac-ts/shopify-barebone-app-sample/commit/34b07ddc5b150296b93dacb498e618108b8aa760).
 
-The `shopify-app-modernization` skills coordinate framework, authentication, and extension migrations with the [Shopify AI Toolkit](https://shopify.dev/docs/apps/build/ai-toolkit) and regression checks.
+The `shopify-app-modernization` skill supports two workflows in Codex and Claude Code. Both use the [Shopify AI Toolkit](https://shopify.dev/docs/apps/build/ai-toolkit) for Shopify changes and include regression checks.
+
+- **Maintenance** updates Shopify APIs, third-party libraries and development tools in apps, extensions and standalone themes. It preserves the architecture, adapts code and reports version changes and blockers.
+- **Modernization** plans or implements framework, authentication and extension migrations while preserving existing behavior.
 
 | Agent | Installation and usage | Skill |
 | --- | --- | --- |

@@ -1,11 +1,11 @@
 ---
 name: shopify-app-modernization
-description: Audit and modernize legacy Shopify applications while preserving behavior across server frameworks, embedded authentication, APIs, webhooks, UI extensions, Functions, themes, and web pixels. Use when Claude Code is asked to migrate Express or Koa apps to Remix or React Router, move Remix apps to React Router, respond to Shopify CLI template changes, upgrade API or package versions, migrate React UI extensions to Preact and Polaris web components, or plan and execute a repository-wide Shopify modernization.
+description: Maintain Shopify apps, extensions and standalone themes or modernize legacy apps. Use for dependency audits, stable Shopify API and third-party library upgrades, breaking-change fixes, and migrations involving Express, Koa, Remix, React Router, embedded authentication, Preact, Polaris or Shopify CLI templates.
 ---
 
 # Shopify App Modernization
 
-Modernize the application as a set of behavior-preserving migrations. Use Shopify AI Toolkit skills as the source of current Shopify-specific generation, and use this skill to inventory the complete repository, select a migration strategy, sequence the work, and verify cross-cutting behavior.
+Preserve existing behavior while updating dependencies or migrating architecture. Use Shopify AI Toolkit for Shopify-specific guidance and validation, and each library’s upstream documentation for third-party changes.
 
 ## Operating Principles
 
@@ -20,29 +20,27 @@ Modernize the application as a set of behavior-preserving migrations. Use Shopif
 
 ## Select the Working Mode
 
-Infer the mode from the request:
+Only **Implement** changes files or creates a branch. Treat investigation, design and opinion requests as read-only.
 
-- **Audit**: inspect only; produce an inventory, risks, and recommended target.
-- **Plan**: produce a sequenced migration plan and behavior contracts without editing.
-- **Implement**: audit first, then migrate in reviewable increments and validate each increment.
-- **Review**: compare an existing migration against current Shopify guidance and the regression checklist.
-
-Do not edit when the user asks only for investigation, design, or an opinion.
+- **Audit** inventories the current state, risks and recommended targets.
+- **Plan** sequences changes and defines behavior to preserve and how to check it.
+- **Implement** starts with an audit, then applies and verifies each group of changes.
+- **Review** compares an existing diff with the baseline, upstream guidance and regression checklist.
 
 ## Shopify AI Toolkit Prerequisite
 
 Before generating Shopify-specific code:
 
 1. Check whether the Shopify AI Toolkit plugin and the relevant Shopify skill are available in the current Claude Code session.
-2. Use the most specific skill for the detected surface.
-3. Use Shopify MCP documentation search and validation tools supplied by the toolkit.
-4. If a required toolkit capability is unavailable, report that limitation instead of pretending to invoke it. Continue only with repository analysis or with an explicitly approved documentation-based fallback.
+2. Use the matching topic of the `shopify` skill for the detected surface.
+3. Use the available Toolkit documentation search and validators for the target version.
+4. If a required toolkit capability is unavailable, report that limitation instead of pretending to invoke it. Continue independent work and identify any Shopify changes that still need tooling or an approved fallback.
 
-For Admin UI extensions targeting `2025-10`, invoke the official `shopify polaris admin extensions` migration workflow described in [references/shopify-toolkit-routing.md](references/shopify-toolkit-routing.md).
+For version-specific migrations, follow [Toolkit routing](references/shopify-toolkit-routing.md).
 
-## Workflow
+## Shared Setup
 
-### 1. Establish Repository Safety
+### Establish Repository Safety
 
 - Read `CLAUDE.md`, `AGENTS.md`, repository instructions, and existing documentation.
 - Check the current branch, worktree status, remotes, package manager, and deployment configuration.
@@ -51,7 +49,49 @@ For Admin UI extensions targeting `2025-10`, invoke the official `shopify polari
 - When the dedicated-branch rule applies, reuse a migration branch identified by the user or create one before editing. Follow repository branch-naming rules. Otherwise, retain the current branch unless other instructions require a change.
 - Keep the migration in the existing repository by default. Use an adjacent scaffold or worktree only when the user requests it or a side-by-side runnable comparison is technically necessary.
 
-### 2. Inventory the Application
+### Choose the Scope
+
+Choose the scope independently of Audit, Plan, Implement, or Review. Honor narrower requests such as one workspace, a single library, or patch releases only.
+
+- **Maintenance (Maintain)** keeps the current architecture. Use it for routine updates to an app, extension, standalone theme, or a mix of these. Follow Maintenance Workflow and Shared Validation and Reporting. Skip the modernization steps.
+- **Modernization** covers framework, authentication, or extension migrations. Follow the modernization workflow. If the request also includes dependency maintenance, separate those changes from the migration so each can be tested and rolled back independently.
+
+## Maintenance Workflow
+
+### Inventory and Select Versions
+
+1. Identify each in-scope project root, workspace, extension, and standalone theme. Check manifests, catalogs, lockfiles, runtime pins, CI and hosting constraints. Include nested projects outside the workspace globs. Exclude installed dependencies and generated bundles from the manifest inventory.
+2. For a full refresh, include Shopify and third-party runtime, development and optional dependencies. Check peer ranges and consumers separately. Preserve local, workspace, Git and patched dependencies unless an intentional update is in scope. Trace stale transitive dependencies through their owners.
+3. Compare declared ranges and resolved versions with stable releases from the configured registry. Use the project's package manager to check both the root and workspaces. Cross-check for omitted packages. Mark unverifiable versions unknown.
+4. For Shopify APIs, inspect clients, environment defaults, webhooks, app and extension TOMLs and generated schemas. Check supported versions, targets and changes per surface using [Toolkit routing](references/shopify-toolkit-routing.md). Preserve intentional preview pins unless changing them is requested. Keep package and API version decisions separate.
+5. Read upstream release notes and migration guides across skipped versions. Map breaking changes and deprecations to actual usage. Check engine and peer requirements before choosing compatible groups.
+6. Target the latest compatible stable release within the requested scope, including compatible major upgrades for a full refresh. Record the latest stable version separately from the selected target. If a release requires a framework replacement, an unsupported runtime or breaking a public contract, defer that part with the reason and continue independent updates.
+
+For a full pnpm workspace audit with a lockfile, use `pnpm -w outdated --format json` and `pnpm -r outdated --format json`. Deduplicate by project and dependency. Exit code 1 can indicate updates or a failed check. Verify the JSON and diagnostics. Without a lockfile, compare manifests with registry metadata and report missing resolutions. A fresh install cannot prove what was deployed.
+
+For a standalone theme, inspect Liquid, sections, blocks, snippets, templates, settings, locales and the asset pipeline even without a package manifest. Trace vendored libraries and versioned CDN references to their upstream sources. Preserve merchant settings, schema IDs, customizations and app integrations. Flag unidentified or locally modified assets for review before replacement.
+
+### Apply and Verify Updates
+
+Run this section in **Implement** mode only.
+
+- Before editing, capture the relevant build, test and runtime baseline. For themes, record representative storefront and editor behavior when preview access is available. Distinguish pre-existing failures from new ones. For scheduled updates or recorded scenarios, follow [regression replay](references/regression-checklist.md#regression-replay).
+- Update compatible groups together, such as a framework and its adapters or a bundler and its plugins. Isolate unrelated major upgrades. Update the owning manifests, catalogs and versioned asset references with the existing tooling and lockfile policy. Preserve version conventions and resolve peer conflicts without forcing installs.
+- Install from the updated manifests, review lockfile changes and verify the resolved versions. Migrate affected imports, call sites, types, configuration, build scripts, API operations and tests using upstream guidance. Regenerate affected types and assets from source.
+- After each group, run relevant builds, type checks, lint, tests and Shopify validation. Fix regressions and rerun affected checks. If blocked, isolate the failing group, preserve unrelated changes and document what remains. Update existing documentation affected by the change.
+
+### Maintenance Report
+
+Use one row per workspace and package, asset or API. Group unchanged items with identical outcomes. Link the evidence for breaking changes and version constraints.
+
+| Project / item | Before (declared and resolved) | Latest stable | Target | After | Status and reason |
+| --- | --- | --- | --- | --- | --- |
+
+For Audit and Plan, leave After unset and list the proposed groups and checks. For Implement and Review, verify the actual result from the resolved dependency tree, assets or API configuration. Include code adaptations, checks run or skipped, deferred updates and the rollback point. Never claim a proposed or unverified version is installed.
+
+## Modernization Workflow
+
+### 1. Inventory the Application
 
 Inspect at least:
 
@@ -67,7 +107,7 @@ Inspect at least:
 
 Use [references/backend-migration.md](references/backend-migration.md). Produce an inventory table before selecting a target architecture.
 
-### 3. Capture Behavior Contracts
+### 2. Capture Behavior Contracts
 
 For every externally reachable route or extension, record:
 
@@ -80,11 +120,11 @@ For every externally reachable route or extension, record:
 
 Treat these contracts as migration acceptance criteria. Do not rely only on file-by-file parity.
 
-### 4. Choose a Migration Strategy
+### 3. Choose a Migration Strategy
 
 Choose one strategy per subsystem:
 
-- **Maintain**: keep the framework and update only unsupported APIs, packages, or security behavior.
+- **Maintain** keeps the framework and follows the maintenance workflow for updates in scope.
 - **Adapt**: introduce current Shopify packages within the existing server.
 - **Replace**: scaffold the target framework and port behavior route by route.
 - **Isolate**: keep a plain HTML, app proxy, webhook, or external service endpoint outside the embedded app shell.
@@ -92,23 +132,23 @@ Choose one strategy per subsystem:
 
 Explain why the selected strategy fits this repository. Do not force React Router solely because it is the current Shopify template.
 
-### 5. Delegate Shopify-Specific Work
+### 4. Delegate Shopify-Specific Work
 
 Read [references/shopify-toolkit-routing.md](references/shopify-toolkit-routing.md).
 
-- Invoke the relevant Shopify AI Toolkit skill for each supported surface.
+- Use the matching Toolkit topic for each supported surface.
 - Supply the actual extension directory, current API version, target API version, and behavior constraints.
 - Use current Shopify documentation for the detected target.
 - Validate generated components, GraphQL, Function queries, and theme files with the corresponding toolkit validators.
 - Review the generated diff before moving to another subsystem.
 
-### 6. Implement in Reviewable Increments
+### 5. Implement in Reviewable Increments
 
 Use dependency order:
 
-1. Runtime, package manager, configuration, and environment contracts.
+1. Runtime, package manager, configuration, environment contracts and shared API client setup.
 2. Session storage, OAuth, token lifecycle, HMAC, and webhook authentication.
-3. Server routes and API clients.
+3. Server routes and authenticated API operations.
 4. Embedded shell, App Bridge, CSP, navigation, and public-page isolation.
 5. UI extensions and their server endpoints.
 6. Functions, themes, web pixels, and optional surfaces.
@@ -124,7 +164,7 @@ After each increment:
 - Compare the behavior contract.
 - Update existing documentation made stale by the change.
 
-### 7. Validate and Report
+## Shared Validation and Reporting
 
 Apply [references/regression-checklist.md](references/regression-checklist.md) according to the affected surfaces. Clearly separate:
 
@@ -134,7 +174,7 @@ Apply [references/regression-checklist.md](references/regression-checklist.md) a
 - Intentional behavior changes.
 - Remaining deprecated packages, API versions, and migration risks.
 
-## Required Outputs
+### Modernization Outputs
 
 For an audit or plan, produce:
 
@@ -153,7 +193,7 @@ For implementation, additionally produce:
 ## Guardrails
 
 - Apply the dedicated-branch requirement only when this skill is explicitly invoked or the prompt explicitly requests branch isolation. Do not impose it on unrelated repository work.
-- Do not rotate credentials, reinstall the app, deploy, or mutate production data without explicit authorization.
+- Require explicit authorization for credential rotation, app reinstallation, deployment, theme uploads or publication, and production data changes.
 - Do not expose access tokens, session tokens, authorization codes, HMAC secrets, or webhook payload PII in reports.
 - Do not silently replace custom authentication or persistence with a template default.
 - Do not discard old routes until callers and webhook registrations have been traced.

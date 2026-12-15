@@ -1,6 +1,6 @@
 # Install and Use the Claude Code Skill
 
-This directory contains the Claude Code edition of `shopify-app-modernization`. It audits and modernizes legacy Shopify applications while preserving server, authentication, extension, and integration behavior.
+This directory contains the Claude Code edition of `shopify-app-modernization`. Use Maintenance for recurring app and theme updates, or Modernization for architecture and framework migrations. Both preserve existing behavior.
 
 ## Prerequisites
 
@@ -9,11 +9,10 @@ This directory contains the Claude Code edition of `shopify-app-modernization`. 
 - Shopify AI Toolkit installed in Claude Code for Shopify-specific generation and validation.
 - A Shopify development store for manual validation when implementation reaches Shopify-hosted surfaces.
 
-Install the Shopify AI Toolkit from inside Claude Code if it is not already available:
+If needed, install the Shopify AI Toolkit from a terminal.
 
 ```text
-/plugin marketplace add Shopify/shopify-ai-toolkit
-/plugin install shopify-plugin@shopify-ai-toolkit
+claude plugin install shopify-ai-toolkit@claude-plugins-official
 ```
 
 See the [Shopify AI Toolkit installation guide](https://shopify.dev/docs/apps/build/ai-toolkit) for current instructions.
@@ -56,6 +55,28 @@ The response should include `shopify-app-modernization`. The skill should also a
 
 Invoke `/shopify-app-modernization` directly or ask Claude Code to use the skill by name.
 
+### Maintenance
+
+Audit versions without editing files or creating a branch.
+
+```text
+/shopify-app-modernization Audit this Shopify app and its extensions for dependency and API updates. Compare installed, latest stable and compatible target versions. Report breaking changes and blockers.
+```
+
+Implement a full refresh while keeping the architecture.
+
+```text
+/shopify-app-modernization Update this app and all workspaces to compatible stable Shopify APIs and dependencies, including third-party libraries and devDependencies. Adapt the code, run regression checks and report before and after versions.
+```
+
+Limit updates to a standalone theme.
+
+```text
+/shopify-app-modernization Update only the standalone theme in theme/. Check its build tools, bundled libraries and CDN references. Preserve merchant customizations, run Theme Check and report any preview checks still needed.
+```
+
+### Modernization
+
 Audit without editing:
 
 ```text
@@ -92,10 +113,10 @@ The dedicated-branch rule applies only when the user explicitly invokes this ski
 
 ## Shopify AI Toolkit Integration
 
-The skill coordinates Shopify AI Toolkit rather than replacing it. For example, Admin UI extension migration to API version `2025-10` should use Shopify's `polaris admin extensions` skill, followed by component validation and real Admin testing.
+For Shopify changes the skill selects the matching topic in the Toolkit’s `shopify` skill. For third-party changes it uses upstream release notes and migration guides.
 
 - [Shopify AI Toolkit](https://shopify.dev/docs/apps/build/ai-toolkit)
-- [Admin UI extension upgrade to 2025-10](https://shopify.dev/docs/apps/build/admin/upgrading-to-2025-10)
+- [Toolkit topics and validation](./references/shopify-toolkit-routing.md)
 
 ## Remove the Installation
 
