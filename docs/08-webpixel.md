@@ -51,6 +51,7 @@ sequenceDiagram
 | `payment_info_submitted` | `add_payment_info` |
 | `checkout_completed` | `purchase` |
 
+- For [`purchase`](https://developers.google.com/analytics/devguides/collection/ga4/reference/events#purchase), `value` is the sum of unit price × quantity across the reported items. The pixel uses the discounted line total when available and reports tax and shipping separately.
 - [Validation](https://developers.google.com/analytics/devguides/collection/protocol/ga4/validating-events) checks the payload but does not populate reports. In collection mode, verify the event and purchase value in GA4 Realtime. An HTTP success alone does not establish receipt or session attribution.
 - The server forwards only selected fields. Purchases use the order ID, falling back to the event ID. Checkout tokens, page URLs, addresses and payment details stay out of GA4.
 - The storefront proxy must be reachable from checkout. Consent, password pages and redirects can prevent delivery.
@@ -60,7 +61,7 @@ sequenceDiagram
 
 - [Registration UI](../app/pages/WebPixel.jsx) and [public loader data](../app/routes/webpixel.jsx)
 - [Subscriptions](../extensions/my-web-pixel-ext/src/index.js), [event mapping](../extensions/my-web-pixel-ext/src/ga4.js) and [privacy settings](../extensions/my-web-pixel-ext/shopify.extension.toml)
-- [Express route](../server.mjs), [server-side delivery](../app/lib/web-pixel.server.js) and [integration tests](../app/lib/web-pixel.server.test.js)
+- [Express route](../server.mjs) and [server-side delivery](../app/lib/web-pixel.server.js)
 
 ## Shopify references
 

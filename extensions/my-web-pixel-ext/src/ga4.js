@@ -82,12 +82,14 @@ function buildAddToCartEvent(event) {
 function buildCheckoutEvent(name, checkout) {
   if (!checkout?.totalPrice) return null;
   const items = checkout.lineItems.flatMap((item, index) => {
-    if (!item.variant) return [];
+    if (!item.variant || item.quantity <= 0) return [];
     const {product, price} = item.variant;
     return [{
       item_name: item.title || product.title,
       item_id: product.id ?? "",
-      price: price.amount,
+      price: name === "purchase" && item.finalLinePrice
+        ? item.finalLinePrice.amount / item.quantity
+        : price.amount,
       item_brand: product.vendor,
       item_variant: product.title,
       index: index + 1,
@@ -109,6 +111,8 @@ function buildPurchaseEvent(checkout, eventId) {
   const purchase = buildCheckoutEvent("purchase", checkout);
   const id = checkout?.order?.id || eventId;
   if (!purchase || !id) return null;
+  const value = purchase.params.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  purchase.params.value = Number(value.toFixed(4));
   purchase.params.transaction_id = String(id).replace(/^gid:\/\/shopify\/Order\//, "");
   if (checkout.totalTax) purchase.params.tax = checkout.totalTax.amount;
   if (checkout.shippingLine) purchase.params.shipping = checkout.shippingLine.price.amount;
