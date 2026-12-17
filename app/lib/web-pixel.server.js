@@ -1,18 +1,12 @@
 import express from 'express';
 import { normalizeShopDomain, verifyAppProxySignature } from './shopify-auth.server.js';
 
-// One shop and one GA4 stream per deployment. Only these public fields may
-// cross the loader boundary. Neither the browser nor a request selects a secret.
+// The embedded loader and app proxy both supply a Shopify-signed shop domain.
 export function getPublicPixelConfig(shop) {
-  const domain = process.env.GA4_SHOP_DOMAIN?.trim().toLowerCase();
   const ga4Id = process.env.GA4_MEASUREMENT_ID?.trim();
-  const proxyPath = process.env.GA4_PROXY_PATH?.trim() || '/apps/bareboneproxy';
-  if (!domain || domain !== normalizeShopDomain(domain) || shop !== domain ||
-      !/^G-[A-Z0-9]{1,32}$/.test(ga4Id ?? '') || !process.env.GA4_API_SECRET?.trim() ||
-      !/^\/(apps|a|community|tools)\/[a-zA-Z0-9_-]+$/.test(proxyPath)) {
-    return null;
-  }
-  return { settings: { ga4Id, proxyPath }, validateOnly: process.env.GA4_DEBUG !== 'false' };
+  if (!shop || shop !== normalizeShopDomain(shop) ||
+      !/^G-[A-Z0-9]{1,32}$/.test(ga4Id ?? '') || !process.env.GA4_API_SECRET?.trim()) return null;
+  return { ga4Id };
 }
 
 const eventNames = new Set(['add_to_cart', 'begin_checkout', 'add_payment_info', 'purchase']);
@@ -59,10 +53,9 @@ function mapPayload(body) {
   return { client_id: body.client_id, events: [{ name, params: clean }] };
 }
 
-async function sendEvent(payload, config, send) {
-  const path = config.validateOnly ? '/debug/mp/collect' : '/mp/collect';
-  const endpoint = new URL(path, 'https://www.google-analytics.com');
-  endpoint.searchParams.set('measurement_id', config.settings.ga4Id);
+async function validateEvent(payload, ga4Id, send) {
+  const endpoint = new URL('https://www.google-analytics.com/debug/mp/collect');
+  endpoint.searchParams.set('measurement_id', ga4Id);
   endpoint.searchParams.set('api_secret', process.env.GA4_API_SECRET.trim());
   const response = await send(endpoint, {
     method: 'POST',
@@ -72,7 +65,6 @@ async function sendEvent(payload, config, send) {
     signal: AbortSignal.timeout(5000),
   });
   if (!response.ok) return 502;
-  if (!config.validateOnly) return 204;
   const { validationMessages } = await response.json();
   if (!Array.isArray(validationMessages)) return 502;
   return validationMessages.length ? 422 : 200;
@@ -80,7 +72,7 @@ async function sendEvent(payload, config, send) {
 
 export function createWebPixelRouter(send = fetch) {
   const router = express.Router();
-  // Bound outbound calls for this single-store sample, per server process.
+  // Bound outbound calls per server process.
   let minute;
   let count = 0;
   router.use((req, res, next) => {
@@ -93,9 +85,9 @@ export function createWebPixelRouter(send = fetch) {
         new Set(params.keys()).size !== params.size) return res.status(403).end();
 
     const config = getPublicPixelConfig(params.get('shop'));
-    if (!config || params.get('path_prefix') !== config.settings.proxyPath) return res.status(403).end();
+    if (!config || params.get('path_prefix') !== '/apps/bareboneproxy') return res.status(403).end();
     if (!req.is(['text/plain', 'application/json'])) return res.status(415).end();
-    res.locals.config = config;
+    res.locals.ga4Id = config.ga4Id;
     next();
   });
 
@@ -107,9 +99,8 @@ export function createWebPixelRouter(send = fetch) {
       } catch {
         return res.status(400).end();
       }
-      const config = res.locals.config;
       const payload = mapPayload(body);
-      if (!payload || body.ga4Id !== config.settings.ga4Id) return res.status(400).end();
+      if (!payload || body.ga4Id !== res.locals.ga4Id) return res.status(400).end();
       const now = Math.floor(Date.now() / 60_000);
       if (minute !== now) {
         minute = now;
@@ -117,8 +108,7 @@ export function createWebPixelRouter(send = fetch) {
       }
       if (++count > 120) return res.status(429).end();
       try {
-        const status = await sendEvent(payload, config, send);
-        if (status === 204) return res.json({ result: 'submitted' });
+        const status = await validateEvent(payload, res.locals.ga4Id, send);
         if (status === 200) return res.json({ result: 'validated' });
         return res.status(status).end();
       } catch {

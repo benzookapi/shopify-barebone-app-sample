@@ -41,7 +41,7 @@ export default function WebPixel() {
         }
         pixelId = current.data.webPixel.id;
       }
-      const webPixel = { settings: JSON.stringify(pixel.settings) };
+      const webPixel = { settings: JSON.stringify(pixel) };
       const response = update
         ? await callDirectAdminGraphql(UPDATE_WEB_PIXEL, { id: pixelId, webPixel })
         : await callDirectAdminGraphql(CREATE_WEB_PIXEL, { webPixel });
@@ -64,23 +64,18 @@ export default function WebPixel() {
         <s-stack gap="base">
           <s-paragraph>
             Match the Measurement ID in <s-link href="https://analytics.google.com/" target="_blank">Google Analytics</s-link> under Admin → Data streams → Web.
-            The app server sends events to GA4 and keeps the API secret private.
+            The app server keeps the API secret private.
           </s-paragraph>
           {pixel ? (
             <>
-              <s-text type="strong">Measurement ID · {pixel.settings.ga4Id}</s-text>
-              {pixel.validateOnly ? (
-                <s-banner tone="info" heading="Validation only">
-                  Validated events do not appear in reports. Set GA4_DEBUG to false on the server to collect events.
-                </s-banner>
-              ) : (
-                <s-badge tone="success">Collection enabled on the server</s-badge>
-              )}
+              <s-text type="strong">Measurement ID · {pixel.ga4Id}</s-text>
+              <s-banner tone="info" heading="Validation only">
+                This sample always uses the GA4 validation endpoint. Events do not appear in Realtime or other reports.
+              </s-banner>
             </>
           ) : (
             <s-banner tone="warning" heading="Server configuration required">
-              Configure GA4_SHOP_DOMAIN, GA4_MEASUREMENT_ID and GA4_API_SECRET for this store on the app server.
-              Check GA4_PROXY_PATH if you customized the app proxy.
+              Set GA4_MEASUREMENT_ID and GA4_API_SECRET on the app server.
             </s-banner>
           )}
         </s-stack>
@@ -104,15 +99,14 @@ export default function WebPixel() {
           </s-stack>
         </s-section>
       )}
-      <s-section heading="Verify delivery">
+      <s-section heading="Verify events">
         <s-stack gap="base">
           <s-paragraph>
             Check the app pixel in <s-link href={`https://${getAdminFromShop(shop)}/settings/customer_events`} target="_blank">Customer events</s-link>.
             Open the <s-link href={`https://${shop}`} target="_blank">storefront</s-link> and filter the browser console for [Web Pixel] with verbose logs enabled.
           </s-paragraph>
           <s-paragraph>
-            Add a product to the cart and start checkout. In collection mode, confirm the events in GA4 Realtime.
-            A successful request alone does not confirm reporting.
+            Add a product to the cart and start checkout. Look for “Validated add_to_cart” and “Validated begin_checkout” in the console.
           </s-paragraph>
           <s-link href="https://shopify.dev/docs/apps/build/marketing-analytics/pixels" target="_blank">Shopify Web Pixels documentation</s-link>
         </s-stack>

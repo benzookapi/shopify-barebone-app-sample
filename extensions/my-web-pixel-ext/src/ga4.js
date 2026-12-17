@@ -5,11 +5,10 @@
 // Use the storefront origin even when checkout runs on another domain.
 // The strict sandbox does not guarantee that the URL constructor is available.
 export function getPixelEndpoint(shop, settings) {
-  const origin = shop.storefrontUrl || `https://${shop.myshopifyDomain}`;
+  const origin = shop.storefrontUrl || `https://${shop.myshopifyDomain ?? ""}`;
   if (!/^https:\/\/[a-z0-9.-]+\/?$/i.test(origin) ||
-      !/^G-[A-Z0-9]{1,32}$/.test(settings.ga4Id) ||
-      !/^\/(apps|a|community|tools)\/[a-zA-Z0-9_-]+$/.test(settings.proxyPath)) return null;
-  return `${origin.replace(/\/$/, "")}${settings.proxyPath}/web-pixel`;
+      !/^G-[A-Z0-9]{1,32}$/.test(settings.ga4Id)) return null;
+  return `${origin.replace(/\/$/, "")}/apps/bareboneproxy/web-pixel`;
 }
 
 export async function sendPixelEvent(endpoint, ga4Id, payload, send = fetch) {
@@ -25,8 +24,7 @@ export async function sendPixelEvent(endpoint, ga4Id, payload, send = fetch) {
   });
   if (!response.ok) throw new Error(`App proxy returned HTTP ${response.status}`);
   const {result} = await response.json();
-  if (result !== "validated" && result !== "submitted") throw new Error("Unexpected app proxy response");
-  return result;
+  if (result !== "validated") throw new Error("Unexpected app proxy response");
 }
 
 /** @param {PixelEvent} event */

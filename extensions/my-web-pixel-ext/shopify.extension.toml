@@ -21,11 +21,3 @@ type = "single_line_text_field"
 validations = [
   { name = "min", value = "1" }
 ]
-
-[settings.fields.proxyPath]
-name = "Storefront app proxy path"
-description = "The public prefix and subpath for this store's app proxy"
-type = "single_line_text_field"
-validations = [
-  { name = "min", value = "1" }
-]

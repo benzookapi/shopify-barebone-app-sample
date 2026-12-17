@@ -15,13 +15,7 @@ register(({analytics, settings, init}) => {
 
     const name = payload.events[0].name;
     void sendPixelEvent(endpoint, settings.ga4Id, payload)
-      .then((result) => {
-        if (result === "validated") {
-          console.debug(`[Web Pixel] Validated ${name} only. No report data sent.`);
-        } else {
-          console.debug(`[Web Pixel] Server submitted ${name} to GA4.`);
-        }
-      })
-      .catch(() => console.error(`[Web Pixel] Could not submit or validate ${name}.`));
+      .then(() => console.debug(`[Web Pixel] Validated ${name} only. No report data sent.`))
+      .catch(() => console.error(`[Web Pixel] Could not validate ${name}.`));
   });
 });

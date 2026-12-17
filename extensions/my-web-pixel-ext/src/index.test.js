@@ -22,10 +22,7 @@ test("registers an all_events subscriber with the current Web Pixels package", a
       },
     },
     init: {data: {shop: {storefrontUrl: "https://example.com"}}},
-    settings: {
-      ga4Id: "G-ABC",
-      proxyPath: "/apps/bareboneproxy",
-    },
+    settings: {ga4Id: "G-ABC"},
   });
 
   assert.equal(extensionPoint, "WebPixel::Render");
