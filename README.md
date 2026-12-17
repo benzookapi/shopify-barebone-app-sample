@@ -21,7 +21,7 @@ See the [architecture guide](./docs/00-ARCHITECTURE.md#runtime-map) for the runt
 
 1. Choose a host such as [Render](https://render.com/) or run locally with a public HTTPS tunnel. `YOUR_APP_URL` below is that public origin; plain localhost is insufficient. Use hosted deployment if your network blocks tunnels.
 
-2. Set these environment variables on the app host and in your local CLI environment:
+2. Set the Shopify variables on the app host and in your local CLI environment. Set the GA4 variables **only on the app server**.
 
     | Variable | Set when | Value |
     | --- | --- | --- |
@@ -37,8 +37,10 @@ See the [architecture guide](./docs/00-ARCHITECTURE.md#runtime-map) for the runt
     | `SHOPIFY_MYSQL_USER` | MySQL | User |
     | `SHOPIFY_MYSQL_PASSWORD` | MySQL | Password |
     | `SHOPIFY_MYSQL_DATABASE` | MySQL | Database name |
+    | `GA4_MEASUREMENT_ID` | Web Pixel demo only | Measurement ID of the GA4 web stream |
+    | `GA4_API_SECRET` | Web Pixel demo only | Measurement Protocol API secret for the same stream |
 
-    For the [Web Pixel demo](./docs/08-webpixel.md#set-up-a-test-stream), set `GA4_MEASUREMENT_ID` and `GA4_API_SECRET` **only on the app server**. The demo validates events without adding them to GA4 reports.
+    The [Web Pixel demo](./docs/08-webpixel.md#set-up-a-test-stream) validates events without adding them to GA4 reports.
 
 3. Use Node.js 20.19.0 or later. Build and start with:
 
