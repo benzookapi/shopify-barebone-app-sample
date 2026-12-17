@@ -108,7 +108,7 @@ export default function WebPixel() {
           <s-paragraph>
             Add a product to the cart and start checkout. Look for “Validated add_to_cart” and “Validated begin_checkout” in the console.
           </s-paragraph>
-          <s-link href="https://shopify.dev/docs/apps/build/marketing-analytics/pixels" target="_blank">Shopify Web Pixels documentation</s-link>
+          <s-link href="https://shopify.dev/docs/apps/build/marketing-analytics/pixels" target="_blank">Dev. doc</s-link>
         </s-stack>
       </s-section>
     </s-page>
