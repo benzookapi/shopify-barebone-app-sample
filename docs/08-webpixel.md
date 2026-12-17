@@ -15,6 +15,8 @@ The pixel uses [Shopify’s storefront URL](https://shopify.dev/docs/api/web-pix
 
 In **Web Pixel**, check the measurement ID and choose **Create your Web Pixel** or **Update existing pixel**. Revoke any secret previously stored in pixel settings.
 
+To stop collecting events for this app on the current store, choose **Delete pixel** and confirm the store name. This [removes the pixel](https://shopify.dev/docs/api/admin-graphql/2026-04/mutations/webPixelDelete) and keeps the server settings. Choose **Create your Web Pixel** to start again.
+
 ## Registration and event delivery
 
 ```mermaid
