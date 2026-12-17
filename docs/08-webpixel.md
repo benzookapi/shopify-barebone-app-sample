@@ -1,56 +1,69 @@
 # Web Pixel
 
-## Purpose
+The app pixel maps cart and checkout events to GA4 ecommerce events. A [Shopify app proxy](https://shopify.dev/docs/apps/build/online-store/app-proxies) routes them to the app server, where the [Measurement Protocol secret](https://developers.google.com/analytics/devguides/collection/protocol/ga4/sending-events) stays private.
 
-The `/webpixel` sample registers an app Web Pixel and sends selected customer events to Google Analytics 4 through Measurement Protocol.
+## Set up a test stream
 
-## Registration and Event Sequence
+This sample supports **one shop and one GA4 web stream per app server**. Set these variables on the server only. Never put the secret in extension settings, client environment variables or source control.
+
+| Variable | Value |
+| --- | --- |
+| `GA4_SHOP_DOMAIN` | Permanent shop domain, such as `demo.myshopify.com` |
+| `GA4_MEASUREMENT_ID` | Measurement ID from GA4 Admin → Data streams → Web |
+| `GA4_API_SECRET` | A new Measurement Protocol API secret for the same stream |
+| `GA4_DEBUG` | Defaults to validation only. Set to `false` explicitly to collect events |
+| `GA4_PROXY_PATH` | Optional. Defaults to `/apps/bareboneproxy`. Match the store’s current proxy path |
+
+1. **Upgrading an existing pixel?** Revoke any secret previously saved in its settings. Removing a field from the extension does not revoke a credential.
+2. Set the server variables and restart the app. Verify that the [app proxy](../README.md#how-to-run) targets `/appproxy`. Release the updated Web Pixel extension with Shopify CLI. Deploying the server alone does not update the extension.
+3. Open **Web Pixel** in the app and check the displayed Measurement ID and mode. Select **Create your Web Pixel** for a new pixel or **Update existing pixel** to replace legacy settings. Repeat the update if the ID or proxy path changes.
+4. Check **Settings → Customer events**. With consent granted, add a product to the cart and complete a simulated checkout. Filter the browser console by `[Web Pixel]` with verbose logging enabled.
+
+## Registration and event delivery
 
 ```mermaid
 sequenceDiagram
-    autonumber
     actor Merchant
-    participant UI as /webpixel page
-    participant Bridge as App Bridge Direct API access
-    participant AdminAPI as Admin GraphQL API
-    participant Storefront as Shopify storefront or checkout
-    participant Pixel as Web Pixel sandbox
-    participant GA4 as GA4 Measurement Protocol
+    participant App as Embedded app
+    participant Admin as Shopify Admin API
+    participant Pixel as Web Pixel worker
+    participant Proxy as Shopify app proxy
+    participant Server as App server
+    participant GA4 as Google Analytics
 
-    Merchant->>UI: Enter measurement ID, API secret, validation setting
-    UI->>Bridge: fetch shopify:admin with webPixelCreate
-    Bridge->>AdminAPI: Authenticated mutation with settings
-    AdminAPI-->>UI: Pixel registration result through App Bridge
-    actor Customer
-    Customer->>Storefront: Perform a buyer action
-    Storefront->>Pixel: Publish permitted customer event
-    Pixel->>Pixel: Map Shopify event to GA4 payload
-    Pixel->>GA4: HTTPS Measurement Protocol request
-    GA4-->>Pixel: Request response
+    Merchant->>App: Create or update the app pixel
+    App->>Admin: App Bridge Direct API with measurement ID and proxy path
+    Admin-->>App: Pixel ID or user errors
+    Admin-->>Pixel: Public settings
+    Pixel->>Proxy: POST a mapped event to the storefront
+    Proxy->>Server: Forward to /appproxy/web-pixel with signed query
+    Server->>Server: Verify shop, signature, timestamp, stream and event fields
+    Server->>GA4: Validate or collect using the server secret
+    Server-->>Pixel: Return submission or validation status through the proxy
 ```
 
-## How It Works
+## What to verify
 
-App Bridge Direct API access registers the pixel settings. The deployed extension maps Shopify customer events to GA4 payloads and sends them directly to Google.
+| Shopify event | GA4 event |
+| --- | --- |
+| `product_added_to_cart` | `add_to_cart` |
+| `checkout_started` | `begin_checkout` |
+| `payment_info_submitted` | `add_payment_info` |
+| `checkout_completed` | `purchase` |
 
-## Common Pitfalls
+- [Validation](https://developers.google.com/analytics/devguides/collection/protocol/ga4/validating-events) checks the payload but does not populate reports. In collection mode, verify the event and purchase value in GA4 Realtime. An HTTP success alone does not establish receipt or session attribution.
+- The server forwards only selected fields. Purchases use the order ID, falling back to the event ID. Checkout tokens, page URLs, addresses and payment details stay out of GA4.
+- The storefront proxy must be reachable from checkout. Consent, password pages and redirects can prevent delivery.
+- [Shopify’s proxy signature](https://shopify.dev/docs/apps/build/online-store/app-proxies/authenticate-app-proxies) identifies the shop. The event body still comes from a public browser. The sample limits requests per process. For production, enforce shared rate limits and reconcile revenue against verified orders.
 
-- Registration requires embedded Direct API access and Admin scopes; success does not prove GA4 accepted events.
-- The pixel runs in a strict Worker sandbox without storefront DOM access.
-- Consent and regional privacy rules affect event availability and data.
-- Pixel settings, including the GA4 API secret, are visible to the runtime. The sample redacts settings from Direct API logs.
-- Check the isolated extension console, request payloads, and GA4 DebugView or Realtime reports.
+## Source map
 
-## Source Map
+- [Registration UI](../app/pages/WebPixel.jsx) and [public loader data](../app/routes/webpixel.jsx)
+- [Subscriptions](../extensions/my-web-pixel-ext/src/index.js), [event mapping](../extensions/my-web-pixel-ext/src/ga4.js) and [privacy settings](../extensions/my-web-pixel-ext/shopify.extension.toml)
+- [Express route](../server.mjs), [server-side delivery](../app/lib/web-pixel.server.js) and [integration tests](../app/lib/web-pixel.server.test.js)
 
-- [Registration UI](../app/pages/WebPixel.jsx)
-- [Event subscriptions](../extensions/my-web-pixel-ext/src/index.js) and [GA4 mapping](../extensions/my-web-pixel-ext/src/ga4.js)
-- [Settings and privacy configuration](../extensions/my-web-pixel-ext/shopify.extension.toml)
+## Shopify references
 
-## Official Shopify References
-
-- [Web Pixels API](https://shopify.dev/docs/api/web-pixels-api)
-- [Create a custom pixel](https://shopify.dev/docs/apps/build/marketing-analytics/pixels)
+- [Web Pixels API](https://shopify.dev/docs/api/web-pixels-api) and [customer events](https://shopify.dev/docs/api/web-pixels-api/standard-events)
+- [Activate a web pixel extension](https://shopify.dev/docs/apps/build/marketing-analytics/pixels) and [update its settings](https://shopify.dev/docs/api/admin-graphql/2026-04/mutations/webPixelUpdate)
 - [App Bridge Resource Fetching API](https://shopify.dev/docs/api/app-home/apis/authentication-and-data/resource-fetching-api)
-- [Customer events reference](https://shopify.dev/docs/api/web-pixels-api/standard-events)
-- [Web pixel privacy settings](https://shopify.dev/docs/apps/build/marketing-analytics/pixels#requesting-consent)

@@ -38,6 +38,8 @@ See the [architecture guide](./docs/00-ARCHITECTURE.md#runtime-map) for the runt
     | `SHOPIFY_MYSQL_PASSWORD` | MySQL | Password |
     | `SHOPIFY_MYSQL_DATABASE` | MySQL | Database name |
 
+    For the [Web Pixel demo](./docs/08-webpixel.md#set-up-a-test-stream), configure `GA4_SHOP_DOMAIN`, `GA4_MEASUREMENT_ID` and `GA4_API_SECRET` **only on the app server**. Validation is the default. Set `GA4_DEBUG=false` on the server to send events to reports.
+
 3. Use Node.js 20.19.0 or later. Build and start with:
 
     ```sh
@@ -80,7 +82,7 @@ See the [architecture guide](./docs/00-ARCHITECTURE.md#runtime-map) for the runt
     | `[access.admin].direct_api_mode` | `offline` | App-level authorization; use `online` for current-user authorization. |
     | `[auth].redirect_urls` | `["YOUR_APP_URL/callback"]` | OAuth callback URL. |
     | `[network_access].allowed_navigation_hosts` | `["YOUR_APP_HOST"]` | Lowercase host only; no scheme/path. See [Security](#security). |
-    | `[network_access].allowed_sources` | `["YOUR_APP_URL", "https://api.ipify.org", "https://www.google-analytics.com"]` | Browser/extension origins; see [Security](#security). |
+    | `[network_access].allowed_sources` | `["YOUR_APP_URL", "https://api.ipify.org"]` | Browser/extension origins; see [Security](#security). |
     | `[webhooks].api_version` | `SHOPIFY_API_VERSION` | Same value as the environment variable. |
     | `[[webhooks.subscriptions]].uri` | `/webhookcommon` | Shared operational/compliance receiver. |
     | `[app_proxy].url` | `YOUR_APP_URL/appproxy` | App proxy endpoint. |
@@ -170,7 +172,7 @@ Follow Shopify's [app security guide](https://shopify.dev/docs/apps/build/securi
 - `allowed_sources` sends `Content-Security-Policy-Report-Only`: undeclared requests can produce console warnings/reports while still proceeding, without a customer warning screen.
 - `allowed_navigation_hosts` lets declared links skip exit confirmation. Undeclared links may show it; Shopify/merchant trust and malicious-host protections still apply.
 
-Local app TOMLs are Git-ignored. Add this to each deployed configuration using your own host/origin. The other origins support the IP demo and GA4 pixel; remove them if unused. Shopify-hosted assets and shop-domain App Proxy URLs need no entries.
+Local app TOMLs are Git-ignored. Add this to each deployed configuration using your own host/origin. The IP demo uses `api.ipify.org`. The Web Pixel sends events through the shop’s app proxy. Only the app server contacts Google Analytics. Shopify-hosted assets and shop-domain App Proxy URLs need no entries.
 
 ```toml
 [network_access]
@@ -178,7 +180,6 @@ allowed_navigation_hosts = ["your-app.onrender.com"]
 allowed_sources = [
   "https://your-app.onrender.com",
   "https://api.ipify.org",
-  "https://www.google-analytics.com",
 ]
 ```
 
