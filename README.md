@@ -38,7 +38,7 @@ See the [architecture guide](./docs/00-ARCHITECTURE.md#runtime-map) for the runt
     | `SHOPIFY_MYSQL_PASSWORD` | MySQL | Password |
     | `SHOPIFY_MYSQL_DATABASE` | MySQL | Database name |
 
-    For the [Web Pixel demo](./docs/08-webpixel.md#set-up-a-test-stream), configure `GA4_SHOP_DOMAIN`, `GA4_MEASUREMENT_ID` and `GA4_API_SECRET` **only on the app server**. Validation is the default. Set `GA4_DEBUG=false` on the server to send events to reports.
+    For the [Web Pixel demo](./docs/08-webpixel.md#set-up-a-test-stream), set `GA4_MEASUREMENT_ID` and `GA4_API_SECRET` **only on the app server**. The demo validates events without adding them to GA4 reports.
 
 3. Use Node.js 20.19.0 or later. Build and start with:
 

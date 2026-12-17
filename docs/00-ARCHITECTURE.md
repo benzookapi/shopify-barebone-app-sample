@@ -367,7 +367,7 @@ sequenceDiagram
 
 Declare required capabilities and metafields in each extension's TOML. External requests need CORS preflight support. Each placed block has isolated state; do not assume one global instance.
 
-The [Web Pixel sample](08-webpixel.md) posts mapped events through the storefront app proxy to `/appproxy/web-pixel`. The server checks the signed shop and event fields before calling GA4. The Measurement Protocol secret stays on the server.
+The [Web Pixel sample](08-webpixel.md) posts mapped events through the storefront app proxy to `/appproxy/web-pixel`. The server checks the signed shop and event fields before calling the GA4 validation endpoint. The Measurement Protocol secret stays on the server.
 
 ## Shopify Functions Runtime
 
