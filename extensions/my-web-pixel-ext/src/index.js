@@ -1,46 +1,27 @@
 import {register} from "@shopify/web-pixels-extension";
+import {buildGa4Payload, getPixelEndpoint, sendPixelEvent} from "./ga4.js";
 
-import {
-  buildGa4Payload,
-  createGa4Request,
-  sendGa4Payload,
-} from "./ga4.js";
-
-register(({analytics, settings}) => {
-  const request = createGa4Request(settings);
-
-  if (!request) {
-    console.error("[Web Pixel] GA4 measurement ID and API secret are required.");
+register(({analytics, settings, init}) => {
+  const endpoint = getPixelEndpoint(init.data.shop, settings);
+  if (!endpoint) {
+    console.error("[Web Pixel] Update the app pixel settings before sending events.");
     return;
   }
 
   analytics.subscribe("all_events", (event) => {
     console.debug(`[Web Pixel] Event received: ${event.name}`);
-
     const payload = buildGa4Payload(event);
     if (!payload) return;
 
-    void sendGa4Payload(request, payload)
-      .then(async (response) => {
-        const eventName = payload.events[0].name;
-
-        if (request.debug) {
-          const result = await response.json();
-          const validationMessages = result.validationMessages ?? [];
-
-          if (validationMessages.length > 0) {
-            console.warn(
-              `[Web Pixel] GA4 validation failed for ${eventName}.`,
-              validationMessages,
-            );
-            return;
-          }
+    const name = payload.events[0].name;
+    void sendPixelEvent(endpoint, settings.ga4Id, payload)
+      .then((result) => {
+        if (result === "validated") {
+          console.debug(`[Web Pixel] Validated ${name} only. No report data sent.`);
+        } else {
+          console.debug(`[Web Pixel] Server submitted ${name} to GA4.`);
         }
-
-        console.debug(`[Web Pixel] Sent ${eventName} to GA4.`);
       })
-      .catch((error) => {
-        console.error("[Web Pixel] Failed to send an event to GA4.", error);
-      });
+      .catch(() => console.error(`[Web Pixel] Could not submit or validate ${name}.`));
   });
 });

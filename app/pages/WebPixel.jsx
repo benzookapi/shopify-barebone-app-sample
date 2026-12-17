@@ -1,120 +1,122 @@
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
+import { useLoaderData } from 'react-router';
 import { callDirectAdminGraphql } from '../utils/direct-admin-graphql';
-import { getAdminFromShop, getShopFromLocation } from "../utils/shop";
+import { getAdminFromShop } from '../utils/shop';
+
+// An existing pixel may still have legacy settings. Only request its ID.
+const GET_WEB_PIXEL = `query CurrentWebPixel {
+  webPixel { id }
+}`;
 
 const CREATE_WEB_PIXEL = `mutation WebPixelCreate($webPixel: WebPixelInput!) {
   webPixelCreate(webPixel: $webPixel) {
-    userErrors {
-      field
-      message
-    }
-    webPixel {
-      settings
-      id
-    }
+    userErrors { message }
+    webPixel { id }
   }
 }`;
 
+const UPDATE_WEB_PIXEL = `mutation WebPixelUpdate($id: ID!, $webPixel: WebPixelInput!) {
+  webPixelUpdate(id: $id, webPixel: $webPixel) {
+    userErrors { message }
+    webPixel { id }
+  }
+}`;
 
-// Web Pixel sample
-// Read https://shopify.dev/api/pixels
-// Read https://shopify.dev/apps/marketing/pixels/getting-started
-function WebPixel() {
+export default function WebPixel() {
+  const { shop, pixel } = useLoaderData();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
 
-  const shop = getShopFromLocation();
-
-  const [ga4Id, setGA4Id] = useState('');
-  const ga4IdChange = useCallback((newGA4Id) => setGA4Id(newGA4Id), []);
-  const [ga4Sec, setGA4Sec] = useState('');
-  const ga4SecChange = useCallback((newGA4Sec) => setGA4Sec(newGA4Sec), []);
-  const [ga4Debug, setGA4Debug] = useState(false);
-  const ga4DebugChange = useCallback((newGA4Debug) => setGA4Debug(newGA4Debug), []);
-
-  const [result, setResult] = useState('');
-  const [accessing, setAccessing] = useState(false);
+  async function savePixel(update) {
+    if (!pixel || busy) return;
+    setBusy(true);
+    setResult(null);
+    try {
+      let pixelId;
+      if (update) {
+        const current = await callDirectAdminGraphql(GET_WEB_PIXEL);
+        if (current.errors?.length || !current.data?.webPixel?.id) {
+          setResult({ tone: 'warning', message: 'Could not find the app pixel. Check Customer events before creating one.' });
+          return;
+        }
+        pixelId = current.data.webPixel.id;
+      }
+      const webPixel = { settings: JSON.stringify(pixel.settings) };
+      const response = update
+        ? await callDirectAdminGraphql(UPDATE_WEB_PIXEL, { id: pixelId, webPixel })
+        : await callDirectAdminGraphql(CREATE_WEB_PIXEL, { webPixel });
+      const saved = update ? response.data?.webPixelUpdate : response.data?.webPixelCreate;
+      if (response.errors?.length || !saved?.webPixel?.id || saved.userErrors?.length) {
+        setResult({ tone: 'critical', message: saved?.userErrors?.[0]?.message || 'Check the app permissions and deployed pixel settings.' });
+        return;
+      }
+      setResult({ tone: 'success', message: update ? 'Web pixel updated.' : 'Web pixel created.' });
+    } catch {
+      setResult({ tone: 'critical', message: 'Could not save the app pixel. Check Customer events before retrying.' });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
-    <s-page heading="Web Pixel basic usage for GA4 event passing">
-      <s-stack direction="block" gap="large">
-        <s-section>
-          <s-stack direction="block" gap="base">
-            <s-box>
-              <s-link href="https://shopify.dev/apps/marketing/pixels/getting-started" target="_blank">Dev. doc</s-link>
-            </s-box>
-            <s-box>
-              <s-ordered-list>
-                <s-list-item>
-                  <p>
-                    Set up your <s-link href="https://support.google.com/analytics/answer/9303323" target="_blank">Data Streams</s-link> in <s-link href="https://analytics.google.com" target="_blank">Google Analytics</s-link>
-                    to send checkout events like <s-badge tone="info">checkout_started</s-badge> within Web Pixel <s-link href="https://www.w3schools.com/html/html5_webworkers.asp" target="_blank">Web Workers</s-link> which cannot be done by
-                    Theme App Extention or manual insertion of <s-badge>header GA Tag</s-badge>.
-                    Other events outside checkouts like page views, adding to carts can be sent by the GA tag insertion automatically which can be tested by
-                    <s-link href={`https://${ getAdminFromShop(shop)}/themes/current/editor?context=apps`} target="_blank">the app embed block named 'Barebone App Embed TP' of this app</s-link>.
-                  </p>
-                  <s-stack direction="block" gap="large">
-                    <s-text-field label="Input your GA4 Measurement ID" value={ga4Id} onInput={(event) => ga4IdChange(event.currentTarget.value)} placeholder="G-XXXXXXXXXX"></s-text-field>
-                    <s-text-field label="Input your GA4 API Secret" value={ga4Sec} onInput={(event) => ga4SecChange(event.currentTarget.value)} placeholder="sXXXXXXXX-rX_XXXXXXX"></s-text-field>
-                  </s-stack>
-                  <p>The values above come from <s-link href="https://developers.google.com/analytics/devguides/collection/protocol/ga4/sending-events?hl=ja&client_type=gtag" target="_blank">
-                    Google Analytics Data Stream settings</s-link>.
-                  </p>
-                  <s-checkbox label="Use debug (If you want to check the result of event sending in the browser console, check this on)" checked={ga4Debug} onChange={(event) => ga4DebugChange(event.currentTarget.checked)}></s-checkbox>
-                </s-list-item>
-                <s-list-item>
-                  <s-button variant="primary" onClick={() => {
-                    setAccessing(true);
-                    // Read https://shopify.dev/api/admin-graphql/2023-04/mutations/webPixelCreate"
-                    callDirectAdminGraphql(CREATE_WEB_PIXEL, {
-                      webPixel: {
-                        settings: JSON.stringify({ ga4Id, ga4Sec, ga4Debug: String(ga4Debug) }),
-                      },
-                    }).then((json) => {
-                        console.log(JSON.stringify({
-                          userErrors: json.data.webPixelCreate.userErrors,
-                          webPixelId: json.data.webPixelCreate.webPixel?.id,
-                        }, null, 4));
-                        setAccessing(false);
-                        if (json.data.webPixelCreate.userErrors.length == 0) {
-                          setResult('Success!');
-                        } else {
-                          setResult('Error!');
-                        }
-                    }).catch((e) => {
-                        console.log(`${e}`);
-                        setAccessing(false);
-                        setResult('Error!');
-                    });
-                  }}>
-                    Create your Web Pixel
-                  </s-button>&nbsp;
-                  <s-badge tone='info'>Result: <APIResult res={result} loading={accessing} /></s-badge>
-                </s-list-item>
-                <s-list-item>
-                  Go to <s-link href={`https://${ getAdminFromShop(shop)}/settings/customer_events`} target="_blank">customer events</s-link> to check if the app pixel is created and visit <s-link href={`https://${shop}`} target="_blank">your theme storefront</s-link> with
-                  <s-badge>Developer Console</s-badge> on to see which event triggered by Web Pixel. If you add <s-link href={`https://${ getAdminFromShop(shop)}/themes/current/editor`} target="_blank">the app block named 'Barebone App Block TP' of this app</s-link> to your theme app sections,
-                  you can see <s-badge>your own custom event</s-badge> triggered in the pages you add the section, too.
-                </s-list-item>
-              </s-ordered-list>
-            </s-box>
+    <s-page heading="Web Pixel for Google Analytics 4">
+      <s-section heading="GA4 web stream">
+        <s-stack gap="base">
+          <s-paragraph>
+            Match the Measurement ID in <s-link href="https://analytics.google.com/" target="_blank">Google Analytics</s-link> under Admin → Data streams → Web.
+            The app server sends events to GA4 and keeps the API secret private.
+          </s-paragraph>
+          {pixel ? (
+            <>
+              <s-text type="strong">Measurement ID · {pixel.settings.ga4Id}</s-text>
+              {pixel.validateOnly ? (
+                <s-banner tone="info" heading="Validation only">
+                  Validated events do not appear in reports. Set GA4_DEBUG to false on the server to collect events.
+                </s-banner>
+              ) : (
+                <s-badge tone="success">Collection enabled on the server</s-badge>
+              )}
+            </>
+          ) : (
+            <s-banner tone="warning" heading="Server configuration required">
+              Configure GA4_SHOP_DOMAIN, GA4_MEASUREMENT_ID and GA4_API_SECRET for this store on the app server.
+              Check GA4_PROXY_PATH if you customized the app proxy.
+            </s-banner>
+          )}
+        </s-stack>
+      </s-section>
+      {pixel && (
+        <s-section heading="Register the app pixel">
+          <s-stack gap="base">
+            <s-paragraph>
+              Create a pixel for a new installation. To replace an existing pixel’s settings, choose Update.
+              Revoke any secret previously stored in pixel settings.
+            </s-paragraph>
+            {busy ? (
+              <s-spinner accessibilityLabel="Saving the web pixel"></s-spinner>
+            ) : (
+              <s-stack direction="inline" gap="base">
+                <s-button variant="primary" onClick={() => savePixel(false)}>Create your Web Pixel</s-button>
+                <s-button onClick={() => savePixel(true)}>Update existing pixel</s-button>
+              </s-stack>
+            )}
+            {result && <s-banner tone={result.tone}>{result.message}</s-banner>}
           </s-stack>
         </s-section>
-        <s-section>
-          <s-stack direction="block" gap="base">
-            <s-box>
-              <p>You can check which events were sent in <s-link href="https://analytics.google.com" target="_blank">Google Analytics</s-link> dashboard.</p>
-            </s-box>
-          </s-stack>
-        </s-section>
-      </s-stack>
+      )}
+      <s-section heading="Verify delivery">
+        <s-stack gap="base">
+          <s-paragraph>
+            Check the app pixel in <s-link href={`https://${getAdminFromShop(shop)}/settings/customer_events`} target="_blank">Customer events</s-link>.
+            Open the <s-link href={`https://${shop}`} target="_blank">storefront</s-link> and filter the browser console for [Web Pixel] with verbose logs enabled.
+          </s-paragraph>
+          <s-paragraph>
+            Add a product to the cart and start checkout. In collection mode, confirm the events in GA4 Realtime.
+            A successful request alone does not confirm reporting.
+          </s-paragraph>
+          <s-link href="https://shopify.dev/docs/apps/build/marketing-analytics/pixels" target="_blank">Shopify Web Pixels documentation</s-link>
+        </s-stack>
+      </s-section>
     </s-page>
   );
 }
-
-function APIResult(props) {
-  if (props.loading) {
-    return <s-spinner accessibilityLabel="Calling Order GraphQL"></s-spinner>;
-  }
-  return (<span>{props.res}</span>);
-}
-
-export default WebPixel

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { createRequestHandler } from '@react-router/express';
 import express from 'express';
+import { createWebPixelRouter } from './app/lib/web-pixel.server.js';
 import {
   handlePostPurchaseAction,
   postPurchaseCorsHeaders,
@@ -13,6 +14,9 @@ const port = Number(process.env.PORT) || 3000;
 
 app.disable('x-powered-by');
 app.set('trust proxy', true);
+
+// Keep signed proxy query strings out of the request log.
+app.use('/appproxy/web-pixel', createWebPixelRouter());
 
 app.use((request, response, next) => {
   const startedAt = Date.now();

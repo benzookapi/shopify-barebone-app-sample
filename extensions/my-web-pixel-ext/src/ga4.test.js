@@ -3,8 +3,8 @@ import test from "node:test";
 
 import {
   buildGa4Payload,
-  createGa4Request,
-  sendGa4Payload,
+  getPixelEndpoint,
+  sendPixelEvent,
 } from "./ga4.js";
 
 const context = {
@@ -37,29 +37,23 @@ const checkout = {
     },
   ],
   shippingLine: {price: {amount: 4, currencyCode: "USD"}},
+  order: {id: "gid://shopify/Order/42"},
   token: "checkout-token",
   totalPrice: {amount: 29, currencyCode: "USD"},
   totalTax: {amount: 0, currencyCode: "USD"},
 };
 
-test("creates production and validation endpoints from extension settings", () => {
-  assert.deepEqual(
-    createGa4Request({ga4Id: "G-ABC 123", ga4Sec: "secret/value", ga4Debug: "true"}),
-    {
-      debug: true,
-      url: "https://www.google-analytics.com/debug/mp/collect?measurement_id=G-ABC%20123&api_secret=secret%2Fvalue",
-    },
-  );
+const settings = {ga4Id: "G-ABC", proxyPath: "/apps/bareboneproxy"};
+const shop = {myshopifyDomain: "sample.myshopify.com", storefrontUrl: "https://example.com/"};
 
-  assert.deepEqual(
-    createGa4Request({ga4Id: "G-ABC", ga4Sec: "secret", ga4Debug: "false"}),
-    {
-      debug: false,
-      url: "https://www.google-analytics.com/mp/collect?measurement_id=G-ABC&api_secret=secret",
-    },
+test("uses the store proxy and rejects incomplete or external paths", () => {
+  assert.equal(getPixelEndpoint(shop, settings), "https://example.com/apps/bareboneproxy/web-pixel");
+  assert.equal(
+    getPixelEndpoint({...shop, storefrontUrl: null}, {...settings, proxyPath: "/a/custom"}),
+    "https://sample.myshopify.com/a/custom/web-pixel",
   );
-
-  assert.equal(createGa4Request({ga4Id: "", ga4Sec: "secret"}), null);
+  assert.equal(getPixelEndpoint(shop, {ga4Id: "G-ABC"}), null);
+  assert.equal(getPixelEndpoint(shop, {...settings, proxyPath: "//other.example.com"}), null);
 });
 
 test("maps product_added_to_cart to a GA4 add_to_cart event", () => {
@@ -134,7 +128,16 @@ test("maps checkout events and tolerates nullable Web Pixels fields", () => {
   assert.equal(payload.events[0].name, "purchase");
   assert.equal(payload.events[0].params.shipping, undefined);
   assert.equal(payload.events[0].params.items.length, 1);
-  assert.equal(payload.events[0].params.transaction_id, "checkout-token");
+  assert.equal(payload.events[0].params.transaction_id, "42");
+  assert.doesNotMatch(JSON.stringify(payload), /checkout-token|https:|CheckoutLineItem/);
+
+  const fallback = buildGa4Payload({
+    id: "event-42",
+    clientId: "client-id",
+    name: "checkout_completed",
+    data: {checkout: {...checkout, order: null}},
+  });
+  assert.equal(fallback.events[0].params.transaction_id, "event-42");
 
   assert.equal(
     buildGa4Payload({
@@ -154,25 +157,34 @@ test("ignores events that are not part of the GA4 sample", () => {
   );
 });
 
-test("sends JSON with keepalive and rejects failed responses", async () => {
-  const request = createGa4Request({ga4Id: "G-ABC", ga4Sec: "secret"});
+test("keeps private URL parameters out of cart events", () => {
+  for (const href of ["https://example.com/products/board?private=1", "https://example.com/checkouts/private"]) {
+    const payload = buildGa4Payload({
+      clientId: "client-id", name: "product_added_to_cart",
+      context: {document: {location: {href}}},
+      data: {cartLine: {merchandise: variant, quantity: 1, cost: {totalAmount: variant.price}}},
+    });
+    assert.doesNotMatch(JSON.stringify(payload), /private/);
+  }
+});
+
+test("sends a simple keepalive POST and checks the proxy acknowledgement", async () => {
+  const endpoint = getPixelEndpoint(shop, settings);
   const payload = {client_id: "client-id", events: [{name: "begin_checkout"}]};
-  const calls = [];
-
-  const response = await sendGa4Payload(request, payload, async (...args) => {
-    calls.push(args);
-    return {ok: true, status: 204};
-  });
-
-  assert.equal(response.status, 204);
-  assert.deepEqual(calls[0][1], {
-    method: "POST",
-    body: JSON.stringify(payload),
-    keepalive: true,
-  });
-
-  await assert.rejects(
-    sendGa4Payload(request, payload, async () => ({ok: false, status: 500})),
-    /GA4 returned HTTP 500/,
-  );
+  for (const result of ["validated", "submitted"]) {
+    const actual = await sendPixelEvent(endpoint, settings.ga4Id, payload, async (url, request) => {
+      assert.equal(url, "https://example.com/apps/bareboneproxy/web-pixel");
+      assert.equal(request.keepalive, true);
+      assert.equal(request.method, "POST");
+      assert.equal(request.credentials, "omit");
+      assert.equal(request.referrerPolicy, "no-referrer");
+      assert.equal(request.redirect, "error");
+      assert.match(request.headers["Content-Type"], /^text\/plain/);
+      assert.deepEqual(JSON.parse(request.body), {ga4Id: "G-ABC", ...payload});
+      return Response.json({result});
+    });
+    assert.equal(actual, result);
+  }
+  await assert.rejects(sendPixelEvent(endpoint, settings.ga4Id, payload, async () => new Response("", {status: 500})), /HTTP 500/);
+  await assert.rejects(sendPixelEvent(endpoint, settings.ga4Id, payload, async () => new Response("<html>password</html>")));
 });

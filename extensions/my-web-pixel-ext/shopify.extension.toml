@@ -22,18 +22,10 @@ validations = [
   { name = "min", value = "1" }
 ]
 
-[settings.fields.ga4Sec]
-name = "GA4 API secret"
-description = "The Measurement Protocol API secret for the GA4 data stream"
+[settings.fields.proxyPath]
+name = "Storefront app proxy path"
+description = "The public prefix and subpath for this store's app proxy"
 type = "single_line_text_field"
 validations = [
   { name = "min", value = "1" }
-]
-
-[settings.fields.ga4Debug]
-name = "Validate GA4 events"
-description = "Send events to the GA4 validation endpoint"
-type = "single_line_text_field"
-validations = [
-  { name = "choices", value = "[\"true\", \"false\"]" }
 ]
